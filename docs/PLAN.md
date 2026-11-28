@@ -1,6 +1,6 @@
 # PLAN: robotic ultrasound scanning with Panda, MoveIt2 and 3D Slicer
 
-Last updated: 2026-11-21 (P0-T6 done)
+Last updated: 2026-11-28 (P0-T10 lab answers copied; plan adjusted to the lab hardware)
 Thesis deadline: **2027-05-01**. Real robot is required.
 
 This file is the **only** place where progress is tracked. The other documents explain; they do
@@ -38,7 +38,7 @@ not carry status.
 | 2 | MoveIt2 on the MuJoCo simulation | Dec 14 to Jan 3 | no (R0: yes) |
 | 3 | Surface and scan path, synthetic camera | Jan 4 to Jan 17 | no |
 | 4 | Slicer pipeline with synthetic images | Jan 18 to Feb 6 | no |
-| 5 | Real probe mount on the real robot | parallel, complete by Jan 30 | yes |
+| 5 | Existing probe mount on the real robot | parallel, complete by Jan 30 | yes |
 | 6 | Real 3D camera | Feb 1 to Feb 13 | yes |
 | 7 | Real ultrasound images | Feb 8 to Feb 27 | yes |
 | 8 | Contact-controlled scanning | Feb 15 to Mar 19 | sim first, then yes |
@@ -164,6 +164,10 @@ Goal: a known-good, maintained base that builds, runs sim to Slicer, and has a r
   fills `~/ros2_ws_3/src/lab_private/lab_checklist_fill_in.txt` at the lab (outside the repo, photos
   stay there too), then a session copies the non-private answers into `LAB_CHECKLIST.md`.
   Done when: sections A to D of `LAB_CHECKLIST.md` are filled in (private items as "see private notes").
+  2026-11-28: first answers copied. Main findings: robot system 4.2.0 (too old for libfranka 0.9.2,
+  upgrade to 4.2.2 planned, P2-T7); a separate lab PC controls the robot (P2-T6); a probe and
+  camera mount already exists (Phase 5); probe is a Telemed MicrUs Pro-L40S USB probe, images via
+  a Windows VM (D6); camera is a RealSense D405 (D10). Open items are listed in `LAB_CHECKLIST.md`.
 
 ## Phase 1: Probe model and first ROS 2 nodes (Nov 30 to Dec 13)
 
@@ -177,6 +181,9 @@ and understood a first node.
   properties in one file so real values drop in later. Frames `probe_mount`, `probe_tip`,
   `camera_link` as defined in `ARCHITECTURE.md`. Visual meshes as STL in metres, with no `scale`
   attribute: SlicerROS2 applies one scale to all links of the robot (`ARCHITECTURE.md` section 6).
+  Use the datasheet values as defaults (`LAB_CHECKLIST.md` B and C): probe 111 x 76 x 30 mm,
+  228 g; camera 42 x 42 x 23 mm, 58 g; mount, probe and camera together about 1 kg. The probe
+  offset stays a placeholder until the lab's TCP-to-flange matrix is rechecked (P5-T1).
   Done when: pytest confirms the xacro parses with and without probe, the three frames exist, and
   `probe_tip` is at the configured offset from `panda_link8`.
 - [ ] **P1-T3 Probe in the MuJoCo model** (code). MuJoCo uses its own model file (MJCF), separate
@@ -215,9 +222,18 @@ Goal: a list of poses can be planned and executed on the simulated robot with th
 - [ ] **P2-T5 Tracking error measurement** (code). Script that records commanded and actual
   `probe_tip` positions during a run and reports RMS and maximum error.
   Done when: the number is produced for the P2-T4 run and written into the thesis notes.
-- [ ] **P2-R0 Real robot smoke test** (lab, Daniel with supervisor). Free-space only, gripper or
-  bare flange is fine. Bring up the real robot with the repo's real launch, mirror it in Slicer,
-  execute one small MoveIt2 motion at low speed.
+- [ ] **P2-T6 Workspace on the lab PC** (config, Daniel). The robot is controlled by a separate
+  Ubuntu lab PC, not this laptop. Record its Ubuntu and ROS version and kernel (realtime or not),
+  then install and build this workspace there (libfranka 0.9.2, MuJoCo 3.2.0, Eigen 3.3.9 as on
+  this laptop; `sudo` steps are Daniel's).
+  Done when: the workspace builds on the lab PC and its tests match `TEST_BASELINE.md`.
+- [ ] **P2-T7 Robot system upgrade to 4.2.2** (lab, Daniel). The robot runs 4.2.0; libfranka 0.9.2
+  needs 4.2.1 or newer.
+  Done when: Desk shows 4.2.2 and libfranka's `communication_test` connects from the lab PC.
+- [ ] **P2-R0 Real robot smoke test** (lab, Daniel with supervisor). Needs P2-T6 and P2-T7.
+  Free-space only, with the existing probe and camera mount on the flange: first set its payload
+  in Desk (about 1 kg, from P5-T1 or a first estimate). Bring up the real robot with the repo's
+  real launch, mirror it in Slicer, execute one small MoveIt2 motion at low speed.
   Done when: checkpoint R0 is met and anything surprising is noted in `STUDENT_GUIDE.md`.
 
 ## Phase 3: Surface and scan path with a synthetic camera (Jan 4 to Jan 17)
@@ -276,11 +292,17 @@ recording, volume reconstruction, comparison with ground truth, basic segmentati
   reconstructed volume; measured inclusion sizes compared with the known sizes.
   Done when: size errors are reported for each inclusion.
 
-## Phase 5: Real probe mount on the real robot (parallel, complete by Jan 30)
+## Phase 5: Existing probe mount on the real robot (parallel, complete by Jan 30)
 
 Outline. Opus writes briefs when `LAB_CHECKLIST.md` sections A, B and E are filled.
+A mount holding the probe and the camera is already on the robot (lab, 2026-11-28); it is
+modelled, not designed.
 
-- [ ] **P5-T1 Mount design** (lab, Daniel). Requirements in `STUDENT_GUIDE.md`, "Designing the mount".
+- [ ] **P5-T1 Measure and document the existing mount** (lab, Daniel). Get its CAD or STL if the
+  lab has one, otherwise measure it; weigh mount, probe and camera; note how the probe is clamped
+  and where the cables run; recheck the lab's TCP-to-flange matrix. Checks in `STUDENT_GUIDE.md`,
+  section 12 "The existing mount".
+  Done when: dimensions, masses and the rechecked matrix are written down (non-private parts in the repo).
 - [ ] **P5-T2 Real dimensions into the models** (code). xacro, MJCF, SRDF, STL meshes. The Phase 1 tests must still pass.
 - [ ] **P5-T3 Payload configuration** (lab). Mass, centre of mass and inertia of mount, probe and
   camera set on the robot. Done when: the external force estimate is near zero at five different free-space poses.
@@ -292,7 +314,8 @@ Outline. Opus writes briefs when `LAB_CHECKLIST.md` sections A, B and E are fill
 
 Outline. Needs checklist section C and decision D10.
 
-- [ ] **P6-T1 Camera driver** (lab/config). Running on this realtime-kernel machine, publishing a point cloud.
+- [ ] **P6-T1 Camera driver** (lab/config). RealSense D405 driver running on the lab control PC
+  (kernel from P2-T6), publishing a point cloud.
 - [ ] **P6-T2 Camera-to-flange calibration** (lab). Result stored in the description package.
 - [ ] **P6-T3 Surface capture node** (code). Captures one or more clouds, transforms to the base
   frame, crops to the workspace, filters, publishes on `/scan/surface_cloud` (same interface as P3-T1) and saves to a file.
@@ -302,9 +325,12 @@ Outline. Needs checklist section C and decision D10.
 
 Outline. Needs checklist section D and decision D6.
 
-- [ ] **P7-T1 Decide the image path** (decision D6).
-- [ ] **P7-T2 Live images in Slicer** (code/config), no pose yet.
-- [ ] **P7-T3 Fix and document imaging settings** (lab): depth, gain, pixel spacing.
+- [~] **P7-T1 Decide the image path** (decision D6). Decided for now on 2026-11-28: Telemed
+  Echo Wave II in a Windows 11 VM, a "frame sender" program sends images to Ubuntu; PLUS on the
+  same VM is tested afterwards. Open: the frame sender program, USB passthrough, frame timestamps.
+- [ ] **P7-T2 Live images in Slicer** (code/config), no pose yet. Over the D6 route.
+  Also measure the control loop with the VM running (D12).
+- [ ] **P7-T3 Fix and document imaging settings** (lab): depth, gain, pixel spacing, set in Echo Wave II.
 - [ ] **P7-T4 Spatial calibration** (lab + code): `ImageToProbe`, with residual error reported.
 - [ ] **P7-T5 Timing** (decision D11): temporal calibration, or stop-and-go acquisition.
 - [ ] **P7-T6 First real reconstruction** (lab): robot guided by hand over the phantom, images
@@ -362,3 +388,6 @@ Never cut: R0, M-B, the safety layer P8-T4, the evaluation P9-T3.
 - 2026-11-23: P0-T7 done; package skeleton under `ultrasound/`. Daniel decided D4 and D8 as proposed.
 - 2026-11-24: P0-T8 done; the 2026-11-13 tf "failure" is a startup delay in Slicer, not a fault.
 - 2026-11-24: P0-T9 done; Slicer with SlicerIGT/SlicerIGSIO starts through the `SlicerWithSlicerIGT` launcher.
+- 2026-11-28: P0-T10 first lab answers copied into `LAB_CHECKLIST.md`. Daniel decided D6 for now
+  (Windows VM route). Added P2-T6 (workspace on the lab PC) and P2-T7 (robot upgrade to 4.2.2) as
+  prerequisites of R0; Phase 5 now models the existing mount; P1-T2 gets datasheet defaults.

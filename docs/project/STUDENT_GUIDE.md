@@ -19,7 +19,7 @@ Contents:
 9. Ultrasound images and calibration
 10. Contact and force
 11. The real robot and safety
-12. Designing the mount
+12. The existing mount
 13. Thesis habits
 14. Known problems on this machine
 
@@ -185,17 +185,20 @@ Most lost hours are in the first two.
   either along or across the motion. Decide which you want for reconstruction: sweeping
   **across** the image plane (image plane perpendicular to travel) fills a volume; moving
   **along** it only widens one slice. This is a parameter in the path generator.
-- **Depth cameras have a minimum distance.** Many cannot see closer than 20 to 30 cm. A camera on
-  the flange next to the probe must look at the surface from far enough away, so the capture pose
-  is different from the scanning pose. This shapes the mount (section 12).
-- **Depth cameras fail on shiny, dark, transparent and wet surfaces.** Ultrasound gel is wet and
-  shiny. Capture the surface **before** applying gel.
+- **Depth cameras have a minimum distance.** Many cannot see closer than 20 to 30 cm. Our RealSense
+  D405 is a close-range camera: from 7 cm (10 cm at full resolution), ideal 7 to 50 cm (datasheet).
+  It sits on the mount next to the probe, so during scanning it is very close to the surface and
+  may be partly blocked by the probe; the capture pose is still likely to differ from the scanning pose.
+- **Depth cameras fail on shiny, dark, transparent and wet surfaces.** The coupling medium
+  (Vaseline in this lab) is shiny. Capture the surface **before** applying it. The D405 is
+  passive stereo (no projected pattern), so it needs surface texture and good light.
 - **The surface moves.** A phantom stays put; an arm does not. Anything scanned on a person is
   valid only as long as they have not moved since the capture.
 - **Camera-to-robot calibration errors appear as a path that floats above or digs into the
   surface.** Task P6-T4 measures this by touching known points; do not skip it.
-- **Realtime kernel.** Camera drivers that need kernel modules may not build on this kernel
-  **(verify)**. A user-space backend of the driver usually exists as a fallback.
+- **Realtime kernel.** Camera drivers that need kernel modules may not build on a realtime
+  kernel **(verify)**. The camera runs on the lab control PC, whose kernel is not known yet (P2-T6).
+  A user-space backend of the driver usually exists as a fallback.
 
 ## 8. 3D Slicer and SlicerROS2
 
@@ -248,14 +251,16 @@ good the real calibration must be.
 
 ## 9. Ultrasound images and calibration
 
-- **Three calibrations.** (1) Where the probe is on the flange, from the mount design, checked by
-  P5-T5. (2) Where the image is on the probe and how big a pixel is (`ImageToProbe`), by
+- **Three calibrations.** (1) Where the probe is on the flange, from the existing mount (the lab's
+  TCP-to-flange matrix, rechecked in P5-T1), checked by P5-T5. (2) Where the image is on the probe and how big a pixel is (`ImageToProbe`), by
   experiment. (3) The delay between image and pose streams. Each has its own error; they add up.
-- **Fix the machine settings.** Pixel size changes with the depth setting. Choose depth, zoom and
-  focus once, write them down, photograph the screen, and never change them without recalibrating.
-- **Crop the image.** A grabbed screen contains menus and text around the actual image. Define
-  the crop rectangle once and store it with the calibration.
-- **Speed of sound.** The machine assumes about 1540 m/s (tissue). Water at room temperature is
+- **Fix the imaging settings.** Our system is a Telemed MicrUs Pro-L40S USB probe, set up in Echo
+  Wave II (Windows). Pixel size changes with the depth setting. Choose depth, zoom and focus once,
+  write them down, take a screenshot of the settings, and never change them without recalibrating.
+- **Crop the image.** If the frame sender (D6) sends a screen capture, it contains menus and text
+  around the actual image. Define the crop rectangle once and store it with the calibration.
+  PLUS would deliver the bare image instead.
+- **Speed of sound.** The system assumes about 1540 m/s (tissue). Water at room temperature is
   about 1480 m/s, so depths measured in a cold water bath are a few percent off. Use warm water
   (near 37 °C is close to tissue speed **(verify the exact figure)**) or a proper phantom material, or correct for it.
 - **Spatial calibration idea.** Image a small fixed target from many different probe poses. Its
@@ -267,8 +272,8 @@ good the real calibration must be.
 - **Timing.** If images arrive 80 ms after the pose they belong to and the probe moves at
   20 mm/s, each image is placed 1.6 mm off. Either measure the delay, or stop the robot for each
   image (decision D11). Slow scanning reduces the error in any case.
-- **Coupling.** No gel or water means no image. Air gaps look like shadows. On the phantom, use
-  plenty of gel; check what the phantom's manufacturer allows.
+- **Coupling.** No coupling medium means no image. Air gaps look like shadows. On the phantom this
+  lab uses Vaseline; use plenty of it.
 - **Reconstruction settings.** Output voxel size should be near the pixel size or a bit larger.
   Gaps between slices appear as holes; scan slower or enable hole filling. Record first, then try
   settings on the recording, rather than rescanning.
@@ -288,7 +293,7 @@ good the real calibration must be.
   mass or centre of mass of mount, probe and camera is wrong, the robot believes it is being
   pushed when it is not, drifts in hand-guiding, and your force readings are biased. Cables
   hanging on the probe pull on it too: route them so their pull is small and constant.
-- **Friction.** Dragging a probe sideways on a surface adds sideways force. Gel lowers it. Slow
+- **Friction.** Dragging a probe sideways on a surface adds sideways force. The coupling medium lowers it. Slow
   speeds (5 to 20 mm/s) are normal for robotic scanning.
 - **Order of experiments.** Simulation, then the real robot against a rigid dummy block with a
   kitchen scale under it, then the phantom, and only then anything else. Never skip a step.
@@ -304,16 +309,18 @@ good the real calibration must be.
 - Do not work alone in the lab with the robot moving. Follow the lab's own rules; they override this guide.
 
 **Setting up**
-- The control PC connects to the robot's control box by a direct network cable with fixed
-  addresses. The control interface must be activated in the robot's web interface (Desk), and the
-  brakes released.
-- libfranka 0.9.2 fits Panda system version 4.2.x. A robot updated beyond that would need another
-  libfranka and possibly another repo version; check the version in Desk (lab checklist A).
+- The control PC is a separate lab PC, not this laptop. It connects to the robot's control box by
+  a direct network cable with fixed addresses (private notes). The control interface must be
+  activated in the robot's web interface (Desk), and the brakes released.
+- libfranka 0.9.2 needs Panda system version 4.2.1 or newer (libfranka CHANGELOG). The lab robot
+  runs 4.2.0 and is to be upgraded to 4.2.2 (P2-T7); until then it refuses the connection. A robot
+  updated beyond 4.2.x may need another libfranka and possibly another repo version.
 - Set the end-effector mass, centre of mass and inertia in Desk (or through the provided
   services) whenever what is mounted changes.
 - The 1 kHz control loop is sensitive to PC load. Communication errors while Slicer, RViz or a
   camera driver run point to an overloaded PC: close what is not needed, set the CPU governor to
-  performance, or move Slicer to a second PC (decision D12).
+  performance, or move Slicer to a second PC (decision D12). The Windows VM for the ultrasound
+  software (D6) is a heavy load of its own; check the control loop with the VM running.
 - After a reflex stop, the error must be cleared (error recovery) before moving again. Find out
   **why** it stopped before clearing it; the reason is in the robot state.
 
@@ -326,36 +333,36 @@ good the real calibration must be.
   trapped between probe and a hard surface without an escape direction.
 - Plan the thesis so that it is complete without this demonstration.
 
-## 12. Designing the mount
+## 12. The existing mount
 
-You are designing this before the first plan phase needs it, so here is what the rest of the
-project needs from it:
+A mount holding the probe and the camera is already on the robot's flange (lab, 2026-11-28). The
+probe sits probably in line with the flange axis; the camera a little up and away, angled toward
+the work area. Together they weigh about 1 kg. The lab has a TCP-to-flange matrix for it, which
+must be rechecked. So the mount is not designed but measured and modelled (P5-T1). Check it
+against what the rest of the project needs:
 
 - **Rigid and repeatable.** Every calibration assumes the probe sits at exactly the same place
-  each time it is mounted. Use locating features (pins, a keyed shape), not just clamping
-  friction. If the probe can be reinserted 1 mm differently, your reconstruction is 1 mm worse.
-- **Known geometry.** Design it so the transducer face centre and the probe axis have defined
-  positions relative to the flange face. Those numbers go straight into the xacro.
-- **Flange pattern.** Take the hole pattern and centring diameter from the Panda's manual or by
-  measuring the flange (lab checklist A). Do not guess.
-- **Probe axis.** Easiest for planning: probe axis parallel to the flange axis, or at a known
-  fixed angle. An offset from the flange axis is fine if known.
-- **Camera placement.** The camera needs a clear view of the surface at its working distance,
-  with the probe not blocking the view more than necessary. It must not hit the object while the
-  probe scans. Check the camera's minimum distance and field of view first (checklist C).
-- **Weight.** The Panda's payload is 3 kg including everything bolted on and the cable pull. Keep
-  the mount light and the centre of mass close to the flange axis: less torque on the wrist,
-  better force estimates.
-- **Cables.** Give the probe cable and the camera cable a strain relief on the mount and a route
+  each time it is mounted. Check whether the mount has locating features (pins, a keyed shape) or
+  relies on clamping friction. If the probe can be reinserted 1 mm differently, your
+  reconstruction is 1 mm worse; then never take it out between calibration and scanning.
+- **Known geometry.** The transducer face centre and the probe axis need defined positions
+  relative to the flange face. They come from the lab's matrix, the CAD if it exists, or
+  measurement, and go straight into the xacro.
+- **Flange.** DIN ISO 9409-1-A50 (Panda datasheet). The mount covers it, so measure the details
+  only if the mount is ever taken off.
+- **Camera view.** Check that the camera sees the surface at its working distance (D405: 7 to
+  50 cm) without the probe blocking too much, and that it cannot hit the object while the probe scans.
+- **Weight.** The Panda's payload is 3 kg including everything bolted on and the cable pull. About
+  1 kg is well within it. Weigh the parts (or the whole) and find the centre of mass for P5-T3.
+- **Cables.** The probe's USB-C cable and the camera's USB cable need a strain relief and a route
   along the arm that neither pulls nor snags over the whole working range. Check joint 7's full rotation.
-- **Do not damage the probe.** Clamp on the housing, with a soft liner, never on the cable or the
-  transducer face. Ask the probe's owner before clamping anything.
-- **Calibration aids.** A flat reference face or a divot on the mount, at a known position, makes
-  checking the tool tip and the camera calibration much easier later.
-- **Measure what you built.** A printed part differs from its CAD. Measure the real one and put
-  the real numbers in the model, or calibrate.
-- **Give me the files.** Export the mount, probe and camera as separate STL files with a
-  documented origin, plus the mass of each part from a scale.
+- **Do not damage the probe.** If the probe has to be taken out or re-clamped: on the housing,
+  never on the cable or the transducer face. Ask who may remove or refit the mount first.
+- **Calibration aids.** A flat reference face or a divot at a known position on the mount makes
+  checking the tool tip and the camera calibration much easier. Note whether the mount has one.
+- **Get the files.** Ask the lab for the mount's CAD or STL. Otherwise model it from
+  measurements. Mount, probe and camera as separate STL files with a documented origin, in metres.
+- **Changes later.** If the mount must be changed, a 3D printer or workshop is needed (checklist F).
 
 ## 13. Thesis habits
 
@@ -364,7 +371,7 @@ project needs from it:
 - **Keep a lab notebook** (a dated text file in the repo is enough): what you tried, what
   happened, the numbers.
 - **Every experiment is reproducible.** Store with each run: the git commit, the parameter
-  files, a rosbag of the relevant topics, the Slicer scene, the machine settings, a photo of the setup.
+  files, a rosbag of the relevant topics, the Slicer scene, the imaging settings, a photo of the setup.
 - **Record rosbags generously.** A bag lets you redo analysis without the robot. Lab time is scarce; replay is free.
 - **Take pictures and screenshots as you go.** The figure you need in April is the setup you dismantled in February.
 - **Measure before improving.** Each phase ends with a number. Without the "before" number an improvement cannot be shown.

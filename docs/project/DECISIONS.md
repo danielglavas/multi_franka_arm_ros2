@@ -13,7 +13,7 @@ Only Daniel moves a decision to "decided". Opus may add entries and recommendati
 | D3 | Simulation: MuJoCo or fake hardware with RViz | decided 2026-11-19 | Phase 0 |
 | D4 | Languages | decided 2026-11-23 | Phase 1 |
 | D5 | Where waypoints are clicked | proposed | Phase 3 |
-| D6 | How ultrasound images reach Slicer | open | Phase 7 |
+| D6 | How ultrasound images reach Slicer | decided 2026-11-28 (for now) | Phase 7 |
 | D7 | Contact control strategy | proposed | Phase 8 |
 | D8 | Own code in separate packages | decided 2026-11-23 | Phase 0 |
 | D9 | Where synthetic images are generated | proposed | Phase 4 |
@@ -91,6 +91,37 @@ Needs `LAB_CHECKLIST.md` section D. Options, to be judged once the machine is kn
 
 Whatever is chosen, image timestamps and pose timestamps must be comparable (see D11).
 
+### D6 update 2026-11-28 (decided for now: Telemed software in a Windows VM, frame sender to Ubuntu)
+
+**Decided 2026-11-28 by Daniel, for now:** use the route a former student already used in the lab.
+
+The lab system turned out to be a Telemed MicrUs Pro-L40S (P0-T10). Its beamformer sits inside the
+probe, which connects to a computer by USB-C: there is no separate machine and no video output, so
+the frame grabber options above do not apply. Telemed's software and drivers exist for Windows
+(Echo Wave II) and Android (Echo Wave A) only; PLUS supports Telemed on Windows only.
+
+| Option | Fits when | Concerns |
+|---|---|---|
+| Telemed Echo Wave II in a Windows 11 VM on Ubuntu; a small "frame sender" program sends images over TCP/IP to Ubuntu | Already worked in this lab | USB passthrough into the VM; unknown whether frames carry timestamps; the program must be obtained |
+| Android app (Echo Wave A) made to run on Ubuntu | No Windows needed | Android app has B mode only (Windows: B, M, B+M); unclear if it can run or be changed |
+
+Why the VM route: the Windows application offers more imaging options, and the route is known to
+work here. Still to find out (in the private lab notes as TODO): the frame sender program and its
+source, how USB was passed to the VM, and whether each frame has a timestamp (D11 depends on it).
+A later option on the same VM: PLUS (Telemed device) sending to Slicer over OpenIGTLink.
+Plan: start with the frame sender (known to work here), then test PLUS on the same VM.
+
+| | Frame sender | PLUS on the VM |
+|---|---|---|
+| Status | Worked in this lab; program and source still to be obtained | PLUS device `TelemedVideo`, tested by PLUS with MicrUs; MicrUs Pro not named, untested here |
+| Into Slicer | Own TCP/IP format: needs our own receiver (ROS or Slicer Python) | OpenIGTLink: Slicer reads it with the SlicerOpenIGTLink extension, which is not built for our Slicer 5.6.2 yet |
+| Timestamps | Unknown | Each frame gets an acquisition timestamp (general PLUS behaviour, not checked on the Telemed page) |
+| Imaging settings | Probably in Echo Wave II (unknown) | PLUS sets a subset (depth, frequency, gain, power, focus); PLUS docs advise Telemed software for the rest |
+| Extras | None known | Recording to file; fCal for image-to-probe calibration (relevant to D13) |
+
+Open for PLUS: whether Echo Wave II and PLUS can use the probe at the same time or only one after
+the other, and whether PLUS works over USB passthrough in the VM.
+
 ## D7 Contact control (proposed: MoveIt2 for the approach, Cartesian impedance for the scan)
 
 - Position-controlled trajectories in contact make the Panda stop with reflex errors, and give no control over force.
@@ -117,6 +148,14 @@ itself (see the circularity note in `STUDENT_GUIDE.md`).
 Needs checklist section C: exact model, minimum working distance, whether its driver runs on the
 realtime kernel. The mount design depends on the working distance.
 
+### D10 update 2026-11-28 (still open: the model is known, the driver is not)
+
+The lab camera is an Intel RealSense D405 and is already on the existing mount (P0-T10). From the
+D400 datasheet: passive stereo with no IR projector; minimum distance 70 mm at 848x480 and 100 mm
+at 1280x720; ideal range 7 to 50 cm; USB 3.1 Micro-B. A mount design no longer depends on it.
+Still open: whether the RealSense driver (librealsense and the ROS 2 wrapper) runs on the lab
+control PC and its kernel (P2-T6, P6-T1).
+
 ## D11 Acquisition timing (open)
 
 - Continuous: robot moves while images stream. Needs the delay between image and pose streams measured.
@@ -129,10 +168,20 @@ Slicer, RViz and MuJoCo load the same PC that runs the 1 kHz robot control loop.
 reports communication errors while Slicer runs, move Slicer to a second PC on the same network
 (ROS 2 needs the same `ROS_DOMAIN_ID` on both). Decide after P2-R0.
 
+### D12 update 2026-11-28 (still open)
+
+Facts from P0-T10: the robot is controlled by a separate Ubuntu lab PC, not this laptop. The
+image path (D6) adds a Windows 11 VM running the Telemed software, which is a heavy load on
+whichever PC hosts it. Options now: everything on the lab PC; the VM (and Slicer) on a second
+PC, sending images over the network; or Slicer on this laptop. Measure the control loop with the
+VM running (P7-T2) before deciding. Whether a second PC is available is checklist item F.
+
 ## D13 Image-to-probe calibration method (open)
 
 Depends on what phantoms and tools the lab has (checklist section D). Candidates: a point target
 imaged from many robot poses; a wire phantom; a method provided by PLUS. The robot is the tracker.
+2026-11-28: the lab's calibration tools are still unknown (checklist D). If PLUS runs on the
+Windows VM (D6), its calibration tool fCal becomes available.
 
 ## D14 SlicerROS2 version (open: stay on `e7bf7fe` or upgrade to v1.2)
 

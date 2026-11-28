@@ -23,7 +23,7 @@ Target object: an abdomen phantom. Stretch: a forearm, with approval and proven 
                                          ^                                            |
                                    user waypoints                                 robot pose (tf)
                                                                                       |
-ultrasound machine --> images ------------------------------------------------> 3D Slicer
+ultrasound probe --> images (Windows VM) ------------------------------------> 3D Slicer
                                                                  place images, reconstruct, segment
 ```
 
@@ -44,7 +44,7 @@ ultrasound machine --> images ------------------------------------------------> 
 | 2 MoveIt2 | A list of probe poses is planned and executed in simulation; real robot smoke test | Jan 3 |
 | 3 Scan path | Clicked points become a surface-following probe path | Jan 17 |
 | 4 Slicer pipeline | Synthetic images, reconstruction, comparison, segmentation (M-A) | Feb 6 |
-| 5 Real mount | Real probe and camera mounted, modelled, payload configured | Jan 30 |
+| 5 Real mount | Existing probe and camera mount measured, modelled, payload configured | Jan 30 |
 | 6 Real camera | Calibrated camera supplies the surface | Feb 13 |
 | 7 Real images | Calibrated ultrasound images placed by robot pose; first real volume (M-B) | Feb 27 |
 | 8 Contact | Probe follows the path with controlled contact, with a safety layer | Mar 19 |
@@ -65,9 +65,11 @@ ultrasound machine --> images ------------------------------------------------> 
 
 | Risk | Why it matters | Mitigation |
 |---|---|---|
-| Ultrasound image access unknown | Decides the whole image path into Slicer | Lab checklist section D first; synthetic images keep work moving |
+| Ultrasound images only through Windows | The Telemed probe has Windows and Android software only; the image path (D6) runs through a Windows VM and a "frame sender" program not yet in hand | Get the frame sender early; PLUS on the same VM as a second route; synthetic images keep work moving |
+| Robot system version | The robot runs 4.2.0; libfranka 0.9.2 needs 4.2.1 or newer | Upgrade to 4.2.2 (P2-T7) before R0 |
+| Load on the control PC | The 1 kHz loop shares the lab PC with Slicer, the camera driver and the Windows VM | Measure with everything running (P7-T2); second PC if needed (D12) |
 | Three calibrations stack up | They dominate reconstruction quality | Measure each one separately; perturbation experiment in Phase 4 |
 | Contact control on the real robot | Position control in contact triggers robot faults | Impedance control, low stiffness, rigid dummy before phantom |
-| Realtime kernel and camera driver | Camera kernel modules may not build on this kernel | Check early (checklist C); user-space driver backend as fallback |
+| Realtime kernel and camera driver | Camera kernel modules may not build on the lab PC's kernel | Check early (P2-T6, checklist C); user-space driver backend as fallback |
 | SlicerROS2 version mismatch | Jazzy-era module on Humble | Keep to features already proven; note any failure in the guide |
 | Time | Hardware phases sit in February and March | R0 in December; cut lines in `PLAN.md` |

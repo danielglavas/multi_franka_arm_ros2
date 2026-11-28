@@ -41,7 +41,7 @@ All under `ultrasound/` in the repo.
                                                                                             |
 [image source] ---------------------------------------------------------------> Slicer: UltrasoundScan module
  synthetic generator inside Slicer                                              tf lookup, image placement,
- or real ultrasound machine                                                     recording, reconstruction, segmentation
+ or real Telemed probe via Windows VM (D6)                                      recording, reconstruction, segmentation
 ```
 
 ## 4. Nodes (proposed)
@@ -80,7 +80,7 @@ Parameters are declared with defaults in each node and overridden from YAML in
 ```
 panda_link0                      robot base, the common reference for everything
   └─ ... panda_link8             flange
-       └─ probe_mount            fixed, from the mount design
+       └─ probe_mount            fixed, from the existing mount (lab matrix, rechecked in P5-T1)
             ├─ probe_tip         centre of the transducer face
             └─ camera_link       camera body; the driver adds its optical frames below this
 ```
