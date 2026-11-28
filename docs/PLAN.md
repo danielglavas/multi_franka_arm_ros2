@@ -160,8 +160,10 @@ Goal: a known-good, maintained base that builds, runs sim to Slicer, and has a r
   Done 2026-11-24: Slicer started with `~/slicer/modules/SlicerIGT-build/SlicerWithSlicerIGT` loads
   Volume Reconstruction, SequenceIO, Sequences and SlicerROS2; both panels open. No settings changed,
   nothing built. Start command in `STUDENT_GUIDE.md` section 8.
-- [~] **P0-T10 Collect lab information** (lab, Daniel). Work through `LAB_CHECKLIST.md`.
-  Done when: sections A to D of the checklist are filled in.
+- [~] **P0-T10 Collect lab information** (lab, Daniel). Work through `LAB_CHECKLIST.md`: Daniel
+  fills `~/ros2_ws_3/src/lab_private/lab_checklist_fill_in.txt` at the lab (outside the repo, photos
+  stay there too), then a session copies the non-private answers into `LAB_CHECKLIST.md`.
+  Done when: sections A to D of `LAB_CHECKLIST.md` are filled in (private items as "see private notes").
 
 ## Phase 1: Probe model and first ROS 2 nodes (Nov 30 to Dec 13)
 

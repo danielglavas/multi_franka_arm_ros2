@@ -1,13 +1,18 @@
 # Lab checklist
 
-Fill this in at the lab. Each answer unlocks a decision or a phase (named in brackets). Write the
-answer under the question; add photos to `docs/project/lab_photos/` if useful.
+Each answer unlocks a decision or a phase (named in brackets).
+
+How answers get here:
+1. At the lab, Daniel writes **all** answers into `~/ros2_ws_3/src/lab_private/lab_checklist_fill_in.txt`
+   (outside the repo; explanations of each item in `lab_checklist_explained.txt` next to it).
+2. Afterwards a session copies the **non-private** answers into this file, under each question.
+   Private answers are entered here as "see private notes".
 
 **This file is public (GitHub fork).** Never write IP addresses, network setup, logins (Desk),
-anything showing a person, or ultrasound images here. Keep those in private notes outside the repo
-and write "see private notes". Photos go into `lab_photos/` only after checking for people and image screens.
+anything showing a person, or ultrasound images here. **All photos stay in
+`~/ros2_ws_3/src/lab_private/`**; only measurements taken from them are written here.
 
-## A. Robot (unlocks Phase 0 decision D1, Phase 2 R0, Phase 5)
+## A. Robot (unlocks Phase 2 R0, Phase 5)
 
 - [ ] Panda system version shown in Desk (needed: compatible with libfranka 0.9.2, i.e. 4.2.x):
 - [ ] Robot IP address for the control interface, and the PC's network setup:
