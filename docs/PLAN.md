@@ -1,6 +1,6 @@
 # PLAN: robotic ultrasound scanning with Panda, MoveIt2 and 3D Slicer
 
-Last updated: 2026-11-28 (P0-T10 lab answers copied; plan adjusted to the lab hardware)
+Last updated: 2026-11-30 (P1-T2 done)
 Thesis deadline: **2027-05-01**. Real robot is required.
 
 This file is the **only** place where progress is tracked. The other documents explain; they do
@@ -176,7 +176,7 @@ and understood a first node.
 
 - [ ] **P1-T1 ROS 2 basics** (learn, Daniel). The list in `STUDENT_GUIDE.md`, section "Learning path", block 1.
   Done when: Daniel can explain node, topic, service, parameter, launch file, tf frame, and has run the tutorials.
-- [ ] **P1-T2 Placeholder probe description** (code). Package `ultrasound_probe_description`:
+- [x] **P1-T2 Placeholder probe description** (code). Package `ultrasound_probe_description`:
   xacro for mount, probe and camera as simple shapes, with all dimensions as named xacro
   properties in one file so real values drop in later. Frames `probe_mount`, `probe_tip`,
   `camera_link` as defined in `ARCHITECTURE.md`. Visual meshes as STL in metres, with no `scale`
@@ -186,6 +186,16 @@ and understood a first node.
   offset stays a placeholder until the lab's TCP-to-flange matrix is rechecked (P5-T1).
   Done when: pytest confirms the xacro parses with and without probe, the three frames exist, and
   `probe_tip` is at the configured offset from `panda_link8`.
+  2026-11-30: started; brief in `docs/project/briefs/P1-T2.md`. Geometry agreed with Daniel from
+  drawings: one mount for probe and camera, camera 100 mm from the probe, tilted 10 degrees toward
+  it on a wedge; `camera_link` keeps REP 103 (x = viewing direction). All values in one YAML file.
+  Done 2026-11-30:
+  - Build succeeds; 25 tests, 0 failures, 0 skipped (12 pytest cases plus the ament linters).
+  - Dimensions live in `config/probe_geometry.yaml` (read by xacro, the mesh generator and the
+    tests) instead of xacro properties, so later tests (P1-T3) can read the same numbers.
+  - `probe_tip` is 0.131 m below the flange; `camera_link` at (0, 0.1337, 0.0450) m in
+    `probe_mount`, rpy (0, -80, -90) degrees; mount turned -135 degrees about the flange axis.
+  - Not yet seen in Slicer or RViz: that check belongs to P1-T4. Details in the brief's "Result".
 - [ ] **P1-T3 Probe in the MuJoCo model** (code). MuJoCo uses its own model file (MJCF), separate
   from the URDF. Add the probe body with matching geometry, mass and inertia to a copy of the
   gripper-less scene.
@@ -391,3 +401,5 @@ Never cut: R0, M-B, the safety layer P8-T4, the evaluation P9-T3.
 - 2026-11-28: P0-T10 first lab answers copied into `LAB_CHECKLIST.md`. Daniel decided D6 for now
   (Windows VM route). Added P2-T6 (workspace on the lab PC) and P2-T7 (robot upgrade to 4.2.2) as
   prerequisites of R0; Phase 5 now models the existing mount; P1-T2 gets datasheet defaults.
+- 2026-11-30: P1-T2 done; placeholder probe, mount and camera in `ultrasound_probe_description`.
+  Dimensions moved from xacro properties to one YAML file.

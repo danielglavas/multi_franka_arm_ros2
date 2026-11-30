@@ -89,6 +89,20 @@ panda_link0                      robot base, the common reference for everything
 x runs along the transducer array (the lateral direction of the image), y completes the
 right-handed frame (elevation, across the image plane).
 
+`camera_link` axes (decided 2026-11-30, P1-T2): REP 103 body frame as the RealSense driver uses
+it. x is the viewing direction, y left, z up in the image. The driver's z-forward optical frames
+go below it in Phase 6.
+
+Model of these frames (P1-T2, `ultrasound_probe_description`):
+
+- All dimensions, masses and angles are in `config/probe_geometry.yaml`; the frames follow from it,
+  not from the meshes. Real STL files later replace the visuals without moving a frame.
+- No extra frames for visuals: SlicerROS2 shows one mesh per link, so the mount mesh (block and
+  wedge) sits on `probe_mount`, the probe mesh on `probe_tip` (shifted back by half the probe
+  length) and the camera mesh on `camera_link`.
+- `probe_mount` is turned -135 degrees about the `panda_link8` z axis (placeholder until P5-T1),
+  so in the sim start pose its +y points away from the robot base, toward the camera side.
+
 Conventions:
 
 - ROS: metres, radians, right-handed frames (REP 103). Quaternions in messages are x, y, z, w.

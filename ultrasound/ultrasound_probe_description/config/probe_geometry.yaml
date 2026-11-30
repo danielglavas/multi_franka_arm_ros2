@@ -1,0 +1,23 @@
+# Every size, mass and angle of the placeholder probe, mount and camera.
+# Read by urdf/probe.xacro, by scripts/generate_placeholder_meshes.py and by the tests.
+# When the real values are measured (P5-T1), change only this file, then regenerate the
+# meshes with scripts/generate_placeholder_meshes.py and rebuild. Units are in the key names.
+mount:
+  yaw_on_flange_deg: -135.0      # placeholder. Rotation of probe_mount about panda_link8 z; makes +y point away from the base in the sim start pose
+  thickness_z_m: 0.020           # placeholder
+  width_x_m: 0.080               # placeholder
+  extent_minus_y_m: 0.035        # placeholder. How far the block reaches past the probe axis on the -y side
+  mass_kg: 0.714                 # 1.0 kg total (lab estimate) minus probe and camera
+probe:
+  size_x_m: 0.076                # datasheet. Along the transducer array
+  size_y_m: 0.030                # datasheet
+  size_z_m: 0.111                # datasheet. Along the flange axis
+  mass_kg: 0.228                 # datasheet, without cable
+camera:
+  depth_m: 0.023                 # datasheet. Along camera_link x (viewing direction)
+  width_m: 0.042                 # datasheet. Along camera_link y
+  height_m: 0.042                # datasheet. Along camera_link z
+  mass_kg: 0.058                 # datasheet
+  gap_to_probe_y_m: 0.100        # Daniel. From the probe's +y face to the camera's -y face
+  drop_below_mount_z_m: 0.010    # Daniel. Pivot edge below the mount's bottom face
+  tilt_about_x_deg: 10.0         # Daniel, placeholder. Positive leans the view toward the probe

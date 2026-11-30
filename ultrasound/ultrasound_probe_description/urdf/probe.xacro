@@ -1,0 +1,143 @@
+<?xml version="1.0"?>
+<!-- Placeholder model of the probe mount, the ultrasound probe and the camera.
+     Macro ultrasound_probe adds three links and three fixed joints to a robot.
+       probe_mount   the mount block on the flange, z along the flange axis away from the flange
+       probe_tip     the centre of the transducer face, z points into the scanned object
+       camera_link   the camera body, x is the viewing direction (REP 103)
+     Every size, mass and angle is read from the YAML file given as geometry_file.
+     No colon followed by a space in any comment of this file. xacro keeps comments in the
+     URDF, and ROS launch parses robot_description as YAML, so that would break the launch. -->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <!-- Solid box inertia, with the box centred at center_xyz in the link frame.
+       Formula for a box of mass m with sizes a, b, c along x, y, z
+         Ixx = m (b^2 + c^2) / 12,  Iyy = m (a^2 + c^2) / 12,  Izz = m (a^2 + b^2) / 12 -->
+  <xacro:macro name="solid_box_inertial" params="mass size_x size_y size_z center_xyz">
+    <inertial>
+      <origin xyz="${center_xyz}" rpy="0 0 0"/>
+      <mass value="${mass}"/>
+      <inertia ixx="${mass * (size_y**2 + size_z**2) / 12}" ixy="0" ixz="0"
+               iyy="${mass * (size_x**2 + size_z**2) / 12}" iyz="0"
+               izz="${mass * (size_x**2 + size_y**2) / 12}"/>
+    </inertial>
+  </xacro:macro>
+
+  <xacro:macro name="ultrasound_probe" params="connected_to geometry_file">
+    <!-- Read the YAML once. Sections are mount, probe and camera. -->
+    <xacro:property name="geometry" value="${xacro.load_yaml(geometry_file)}"/>
+
+    <!-- Values straight from the YAML file. -->
+    <xacro:property name="mount_yaw_on_flange" value="${radians(geometry['mount']['yaw_on_flange_deg'])}"/>
+    <xacro:property name="mount_thickness_z" value="${geometry['mount']['thickness_z_m']}"/>
+    <xacro:property name="mount_width_x" value="${geometry['mount']['width_x_m']}"/>
+    <xacro:property name="mount_extent_minus_y" value="${geometry['mount']['extent_minus_y_m']}"/>
+    <xacro:property name="mount_mass" value="${geometry['mount']['mass_kg']}"/>
+    <xacro:property name="probe_size_x" value="${geometry['probe']['size_x_m']}"/>
+    <xacro:property name="probe_size_y" value="${geometry['probe']['size_y_m']}"/>
+    <xacro:property name="probe_size_z" value="${geometry['probe']['size_z_m']}"/>
+    <xacro:property name="probe_mass" value="${geometry['probe']['mass_kg']}"/>
+    <xacro:property name="camera_depth" value="${geometry['camera']['depth_m']}"/>
+    <xacro:property name="camera_width" value="${geometry['camera']['width_m']}"/>
+    <xacro:property name="camera_height" value="${geometry['camera']['height_m']}"/>
+    <xacro:property name="camera_mass" value="${geometry['camera']['mass_kg']}"/>
+    <xacro:property name="camera_gap_to_probe_y" value="${geometry['camera']['gap_to_probe_y_m']}"/>
+    <xacro:property name="camera_drop_below_mount_z" value="${geometry['camera']['drop_below_mount_z_m']}"/>
+    <xacro:property name="camera_tilt" value="${radians(geometry['camera']['tilt_about_x_deg'])}"/>
+
+    <!-- Derived values, all in probe_mount coordinates.
+         The pivot edge of the camera runs along x through (0, pivot_y, pivot_z).
+           pivot_y = probe_size_y / 2 + gap     pivot_z = mount thickness + drop
+         The camera box is tilted about that edge by the angle t, so its centre is
+           P + Rx(t) * (0, h/2, d/2) = (0, pivot_y + (h/2) cos t - (d/2) sin t,
+                                           pivot_z + (h/2) sin t + (d/2) cos t)
+         with h the camera height and d the camera depth. -->
+    <xacro:property name="pivot_y" value="${probe_size_y / 2 + camera_gap_to_probe_y}"/>
+    <xacro:property name="pivot_z" value="${mount_thickness_z + camera_drop_below_mount_z}"/>
+    <xacro:property name="camera_center_y"
+                    value="${pivot_y + (camera_height / 2) * cos(camera_tilt) - (camera_depth / 2) * sin(camera_tilt)}"/>
+    <xacro:property name="camera_center_z"
+                    value="${pivot_z + (camera_height / 2) * sin(camera_tilt) + (camera_depth / 2) * cos(camera_tilt)}"/>
+    <!-- The mount block reaches from -extent_minus_y to block_max_y along y. -->
+    <xacro:property name="block_max_y" value="${pivot_y + camera_height}"/>
+    <xacro:property name="block_size_y" value="${block_max_y + mount_extent_minus_y}"/>
+    <xacro:property name="block_center_y" value="${(block_max_y - mount_extent_minus_y) / 2}"/>
+
+    <!-- probe_mount, fixed to the flange and turned about the flange axis by the yaw angle. -->
+    <joint name="probe_mount_joint" type="fixed">
+      <parent link="${connected_to}"/>
+      <child link="probe_mount"/>
+      <origin xyz="0 0 0" rpy="0 0 ${mount_yaw_on_flange}"/>
+    </joint>
+    <link name="probe_mount">
+      <visual>
+        <!-- The mesh holds the block and the wedge already in probe_mount coordinates. -->
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <geometry>
+          <mesh filename="package://ultrasound_probe_description/meshes/visual/probe_mount.stl"/>
+        </geometry>
+      </visual>
+      <collision>
+        <!-- Only the block. The wedge is left out. -->
+        <origin xyz="0 ${block_center_y} ${mount_thickness_z / 2}" rpy="0 0 0"/>
+        <geometry>
+          <box size="${mount_width_x} ${block_size_y} ${mount_thickness_z}"/>
+        </geometry>
+      </collision>
+      <xacro:solid_box_inertial mass="${mount_mass}"
+                                size_x="${mount_width_x}" size_y="${block_size_y}" size_z="${mount_thickness_z}"
+                                center_xyz="0 ${block_center_y} ${mount_thickness_z / 2}"/>
+    </link>
+
+    <!-- probe_tip, the centre of the transducer face. It lies one mount thickness plus one
+         probe height away from the mount origin along z. The probe box sits between the
+         mount's bottom face and this frame, so its centre is half a probe height back. -->
+    <joint name="probe_tip_joint" type="fixed">
+      <parent link="probe_mount"/>
+      <child link="probe_tip"/>
+      <origin xyz="0 0 ${mount_thickness_z + probe_size_z}" rpy="0 0 0"/>
+    </joint>
+    <link name="probe_tip">
+      <visual>
+        <origin xyz="0 0 ${-probe_size_z / 2}" rpy="0 0 0"/>
+        <geometry>
+          <mesh filename="package://ultrasound_probe_description/meshes/visual/probe.stl"/>
+        </geometry>
+      </visual>
+      <collision>
+        <origin xyz="0 0 ${-probe_size_z / 2}" rpy="0 0 0"/>
+        <geometry>
+          <box size="${probe_size_x} ${probe_size_y} ${probe_size_z}"/>
+        </geometry>
+      </collision>
+      <xacro:solid_box_inertial mass="${probe_mass}"
+                                size_x="${probe_size_x}" size_y="${probe_size_y}" size_z="${probe_size_z}"
+                                center_xyz="0 0 ${-probe_size_z / 2}"/>
+    </link>
+
+    <!-- camera_link, the centre of the camera box. Its rotation is Rx(tilt) times R0 where the
+         columns of R0 are camera x, y, z written in probe_mount axes, that is mount z, mount x
+         and mount y. As roll pitch yaw this is 0, tilt - pi/2, -pi/2. -->
+    <joint name="camera_link_joint" type="fixed">
+      <parent link="probe_mount"/>
+      <child link="camera_link"/>
+      <origin xyz="0 ${camera_center_y} ${camera_center_z}" rpy="0 ${camera_tilt - pi / 2} ${-pi / 2}"/>
+    </joint>
+    <link name="camera_link">
+      <visual>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <geometry>
+          <mesh filename="package://ultrasound_probe_description/meshes/visual/camera.stl"/>
+        </geometry>
+      </visual>
+      <collision>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <geometry>
+          <box size="${camera_depth} ${camera_width} ${camera_height}"/>
+        </geometry>
+      </collision>
+      <xacro:solid_box_inertial mass="${camera_mass}"
+                                size_x="${camera_depth}" size_y="${camera_width}" size_z="${camera_height}"
+                                center_xyz="0 0 0"/>
+    </link>
+  </xacro:macro>
+</robot>

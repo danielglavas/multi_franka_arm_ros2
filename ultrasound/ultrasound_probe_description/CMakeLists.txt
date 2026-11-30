@@ -12,15 +12,24 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# Build file of ultrasound_probe_description. Empty skeleton: xacro and meshes come with P1-T2.
+# Build file of ultrasound_probe_description. Installs the geometry YAML, the xacro files and
+# the generated STL meshes, and registers the pytest file that checks them.
 cmake_minimum_required(VERSION 3.8)
 project(ultrasound_probe_description)
 
 find_package(ament_cmake REQUIRED)
 
+install(
+  DIRECTORY config urdf meshes
+  DESTINATION share/${PROJECT_NAME}
+)
+
 if(BUILD_TESTING)
   find_package(ament_lint_auto REQUIRED)
   ament_lint_auto_find_test_dependencies()
+
+  find_package(ament_cmake_pytest REQUIRED)
+  ament_add_pytest_test(test_probe_description test/test_probe_description.py)
 endif()
 
 ament_package()
