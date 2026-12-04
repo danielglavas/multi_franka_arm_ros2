@@ -1,6 +1,6 @@
 # PLAN: robotic ultrasound scanning with Panda, MoveIt2 and 3D Slicer
 
-Last updated: 2026-11-30 (P1-T2 done)
+Last updated: 2026-12-04 (P1-T3 done)
 Thesis deadline: **2027-05-01**. Real robot is required.
 
 This file is the **only** place where progress is tracked. The other documents explain; they do
@@ -196,11 +196,33 @@ and understood a first node.
   - `probe_tip` is 0.131 m below the flange; `camera_link` at (0, 0.1337, 0.0450) m in
     `probe_mount`, rpy (0, -80, -90) degrees; mount turned -135 degrees about the flange axis.
   - Not yet seen in Slicer or RViz: that check belongs to P1-T4. Details in the brief's "Result".
-- [ ] **P1-T3 Probe in the MuJoCo model** (code). MuJoCo uses its own model file (MJCF), separate
+- [x] **P1-T3 Probe in the MuJoCo model** (code). MuJoCo uses its own model file (MJCF), separate
   from the URDF. Add the probe body with matching geometry, mass and inertia to a copy of the
   gripper-less scene.
   Done when: a test compares probe mass and tip offset between URDF and MJCF and they agree; the
   simulation runs with the probe.
+  2026-12-01: started; brief in `docs/project/briefs/P1-T3.md`. Agreed with Daniel: the MJCF is
+  generated at build time from Franka's `panda_ng.xml` and `probe_geometry.yaml` (absolute mesh
+  path, MuJoCo reads only binary STL so the probe parts are boxes); `gravcomp="1"` on the probe
+  bodies; `panda_ee_site` moves to the probe tip; no change to Franka code (sim `O_T_EE` stays at
+  the flange, revisit in P8-T1); tests use the MuJoCo Python package 3.2.x, installed by Daniel
+  with `pip install --user`, not listed in `package.xml`.
+  2026-12-04: implemented and viewer-checked, not closed. 42 tests, 0 failures, 0 skipped. The
+  generated model also uses the Panda URDF joint limits (Franka's MJCF has FR3 ranges) and fixes
+  two friction values against Gaz et al. 2019 (joint 6 damping, joint 7 frictionloss). Mount yaw
+  stays −135° with joint 7 = π/4 in the start pose. Open: the `O_T_EE` question (Daniel, forked
+  session), then the close. Findings in the brief's "Result so far".
+  Done 2026-12-04:
+  - Build succeeds; 42 tests, 0 failures, 0 skipped (rerun after the `robot_sim.cpp` change).
+    Daniel's viewer check in `simulate`: probe on the flange, simulation runs.
+  - `O_T_EE` (Daniel chose option A, end effector = probe tip in sim and on the real robot):
+    `franka_hardware/src/sim/robot_sim.cpp` now reads `O_T_EE` from `panda_ee_site` instead of the
+    flange site, so the `franka_multi_mode_controller` Cartesian controllers get pose and Jacobian
+    at the same point. Original lines kept as comments. Checked in `franka_sim.launch.py`: `o_t_ee`
+    equals tf `panda_hand_tcp` within 0.10 mm. Recorded in `ARCHITECTURE.md` sections 8 and 9.
+  - For P5-T1: set the real robot's EE (Desk or `~/set_tcp_frame`) and load to the probe tip offset
+    and the mount, probe and camera masses, so sim and robot control the same point.
+  - Details in the brief's "Result".
 - [ ] **P1-T4 Bringup launch with probe** (code). `ultrasound_scan_bringup/launch/probe_sim.launch.py`.
   Done when: one command starts the simulation with the probe, and Slicer shows the probe on the flange.
 - [ ] **P1-T5 Probe pose publisher node** (code, learning task). Python node that looks up
@@ -403,3 +425,5 @@ Never cut: R0, M-B, the safety layer P8-T4, the evaluation P9-T3.
   prerequisites of R0; Phase 5 now models the existing mount; P1-T2 gets datasheet defaults.
 - 2026-11-30: P1-T2 done; placeholder probe, mount and camera in `ultrasound_probe_description`.
   Dimensions moved from xacro properties to one YAML file.
+- 2026-12-04: P1-T3 done; generated MuJoCo model with probe. First change to Franka C++ code:
+  sim `O_T_EE` now uses the end-effector site (`robot_sim.cpp`, `ARCHITECTURE.md` section 9).

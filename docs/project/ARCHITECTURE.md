@@ -101,7 +101,10 @@ Model of these frames (P1-T2, `ultrasound_probe_description`):
   wedge) sits on `probe_mount`, the probe mesh on `probe_tip` (shifted back by half the probe
   length) and the camera mesh on `camera_link`.
 - `probe_mount` is turned -135 degrees about the `panda_link8` z axis (placeholder until P5-T1),
-  so in the sim start pose its +y points away from the robot base, toward the camera side.
+  so in the sim start pose (joint 7 = π/4) its +y points away from the robot base, toward the
+  camera side. Reason for -135: the link 7 housing is turned 45 degrees against the flange x axis,
+  and -135 lines the mount up with it, as Franka mounts its gripper at -45 degrees. -90 was tried
+  in P1-T3 and undone. The real angle comes from the lab's TCP-to-flange matrix (P5-T1).
 
 Conventions:
 
@@ -140,6 +143,60 @@ PhantomToBase              pose of the ground-truth phantom volume (synthetic ex
 - **Two robot models exist and must agree.** ROS, MoveIt2 and Slicer use the URDF (from xacro).
   MuJoCo uses its own MJCF file. The probe, mount and camera must be added to both, and a test
   compares them (P1-T3).
+- **MuJoCo model with probe (P1-T3):** `share/ultrasound_probe_description/mujoco/scene_probe.xml`
+  (includes `panda_probe.xml`). It is generated at build time by
+  `scripts/generate_mujoco_model.py` from Franka's `panda_ng.xml` and `scene_ng.xml`,
+  `config/probe_geometry.yaml` and Franka's `panda_arm_sim.urdf.xacro` (joint limits), so the
+  numbers live in one place. Not committed: it holds the absolute path of Franka's mesh folder.
+  `test/test_mujoco_model.py` loads it with MuJoCo and compares it with the URDF.
+  - MuJoCo reads only binary STL; the probe parts are MuJoCo boxes plus the wedge as a mesh given
+    by its corner points. MuJoCo box sizes are half lengths.
+  - `panda_link0` has `quat="0 0 0 1"` (180 degrees about z against the MuJoCo world). Compare
+    poses relative to `panda_link0`, never to the world.
+  - Bodies without a joint are welded to their parent for contact filtering, so the probe bodies
+    count as `panda_link7` and never collide with `panda_link6`. MoveIt's URDF self-collision check
+    still covers planned motions.
+- **Deviations of the generated model from Franka's `panda_ng.xml`** (Franka's file is unchanged):
+
+  | Item | Franka's file | Generated model | Why |
+  |---|---|---|---|
+  | End effector | none | `probe_mount`, `probe_tip`, `camera_link`, `gravcomp="1"` | the probe; the real robot compensates the load entered in Desk |
+  | `panda_ee_site` | in `panda_link8` | in `probe_tip` | end effector = probe tip, see below |
+  | Joint ranges | FR3 values (e.g. joint 6 0.5445 to 4.5169) | Panda URDF limits | the lab robot is a Panda; MoveIt plans with the URDF |
+  | `panda_joint6` `damping` | -0.0132 | 1.6128e-4 | negative damping is not physical |
+  | `panda_joint7` `frictionloss` | 1.2109 | 0.2109 | copying error |
+
+  Source of the Panda dynamics: masses and inertias are Table VIII, `damping` and `frictionloss`
+  are f_v and f_c of Table III (column π̂ CLS) of Gaz et al. 2019, "Dynamic Identification of the
+  Franka Emika Panda Robot With Retrieval of Feasible Parameters Using Penalty-Based
+  Optimization", IEEE RA-L, DOI 10.1109/LRA.2019.2931248 (supplementary material, revised
+  2019-10-15). Added upstream in tenfoldpaper's commit `25d936c`.
+- **End effector (EE) and `O_T_EE`.** `O_T_EE` is the EE pose in the base frame. On the real robot
+  libfranka computes O_T_EE = O_T_F · F_T_NE · NE_T_EE: the flange pose, times the end effector set
+  in Desk (F_T_NE), times an optional extra offset set with `Robot::setEE` (NE_T_EE; in this stack
+  the `~/set_tcp_frame` service). libfranka uses the same EE for the pose, the Jacobian and the
+  external wrench estimate.
+  - In simulation the EE is `panda_ee_site`. In the probe model it is at `probe_tip`, so the sim
+    pose, Jacobian (`kEndEffector`) and external wrench all refer to the probe tip.
+  - `O_T_EE` in sim used `panda_flange_site` upstream. That broke the
+    `franka_multi_mode_controller` Cartesian impedance controllers, which take the pose from
+    `O_T_EE` and the Jacobian from `kEndEffector`. Fixed in `robot_sim.cpp` (section 9).
+    `franka_example_controllers`' `cartesian_impedance_controller` reads both from the model and
+    was not affected.
+  - Checked 2026-12-04 in `franka_sim.launch.py` (gripper model): `o_t_ee` from
+    `franka_robot_state_broadcaster` equals tf `panda_hand_tcp` within 0.10 mm and 0.000 degrees
+    (Franka's MJCF has the TCP at 0.1035 m, the URDF at 0.1034 m).
+  - **Real robot:** set the EE in Desk (or with `~/set_tcp_frame`) to the same probe tip offset as
+    `probe_tip` in the URDF, and the load (mass, centre of mass) of mount, probe and camera.
+    Otherwise sim and real robot control different points (P5-T1).
+  - In sim, `F_T_EE`, `F_T_NE`, `NE_T_EE`, `EE_T_K`, `O_T_EE_d` and `O_T_EE_c` in the robot state
+    stay zero; only `q`, `dq`, `tau_J`, `tau_ext_hat_filtered`, `O_F_ext_hat_K` and `O_T_EE` are filled.
+- **Test requirement: MuJoCo Python package 3.2.x** (only for `test_mujoco_model.py`):
+  `sudo apt install python3-pip`, then `python3 -m pip install --user mujoco==3.2.0`. It bundles
+  its own copy of the MuJoCo library and does not clash with the C library in
+  `~/Libraries/mujoco-3.2.0` that the simulation uses. Not in `package.xml`: rosdep's key
+  `python3-mujoco-pip` cannot pin the version (and installs with `sudo pip -U`, not verified).
+  The test fails with the install command if the version is wrong. `python3 -I` hides the user install.
 - Launch files take the mode as an argument where possible, so the same nodes run on both.
 - Free-space motion uses MoveIt2 with a joint trajectory controller. Contact scanning uses an
   impedance controller (D7). Switching between them is a controller switch, done by the executor.
@@ -154,6 +211,7 @@ Keep this list complete; it is what must be redone after moving to a new base.
 | File | Change | Why |
 |---|---|---|
 | `franka_description/robots/.../panda_arm.xacro`, `hand.xacro` | visual meshes `.dae` to `.stl`; STL files added | Slicer only shows STL/OBJ |
+| `franka_hardware/src/sim/robot_sim.cpp` (`populateFrankaState`) | `O_T_EE` read from `<arm>_ee_site` (`joint_site_indices_[8]`) instead of `<arm>_flange_site` (`[7]`); original lines kept as comments with an explanation (2026-12-04, P1-T3) | sim pose, Jacobian and wrench then refer to the same EE, as on the real robot; needed by the `franka_multi_mode_controller` Cartesian controllers (section 8) |
 
 ## 10. Testing
 

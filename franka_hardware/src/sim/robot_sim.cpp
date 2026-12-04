@@ -226,11 +226,40 @@ franka::RobotState RobotSim::populateFrankaState(){
   // 
   // Doesn't really work; set up the inverses and stuff properly later.
   // o_t_ee_ = xpose[link0] * xpose[link7]
-  int& s7 = joint_site_indices_[7];
+  //
+  // CHANGE (ultrasound project, 2026-12-04): O_T_EE now uses the end-effector site.
+  //
+  // What O_T_EE means: on the real robot, libfranka reports O_T_EE as the end-effector pose in
+  // the base frame, O_T_EE = O_T_F * F_T_NE * NE_T_EE (flange pose times the end effector set in
+  // Desk and with Robot::setEE). libfranka's model uses the same end effector for
+  // pose(kEndEffector), zeroJacobian(kEndEffector) and the external wrench O_F_ext_hat_K.
+  //
+  // Problem: the original code below took O_T_EE from joint_site_indices_[7], the
+  // "<arm>_flange_site". The rest of the simulation (ModelSim::poseImpl and
+  // zeroJacobianImpl for kEndEffector in model_sim.hpp, and the wrench estimate above) uses
+  // joint_site_indices_[8], the "<arm>_ee_site". When the two sites differ (Franka's gripper
+  // model panda.xml: 0.1035 m below the hand; the ultrasound model: the probe tip), a controller
+  // that reads its pose from O_T_EE and its Jacobian from kEndEffector measures the pose error
+  // at the flange but applies the restoring force at the end effector. The Cartesian impedance
+  // controllers in franka_multi_mode_controller do exactly that
+  // (comless_panda_cartesian_impedance_controller.cpp, getCurrentPoseImpl), so in simulation
+  // they would treat goals as flange poses and their spring would not act at the end effector,
+  // unlike on the real robot.
+  //
+  // Fix: read O_T_EE from joint_site_indices_[8] (the ee site), so O_T_EE, the Jacobian and the
+  // wrench all refer to the same point, as on the real robot. When ee_site and flange_site
+  // coincide (gripper-less panda_ng.xml), the result is unchanged. populateIndices() already
+  // refuses to start without an ee site, so index 8 is always valid here.
+  // The original two lines are kept, commented out, for reference.
+  //
+  // Original (flange site):
+  // int& s7 = joint_site_indices_[7];
+  // franka_hardware_model_->getBSiteInALinkframe(eePosres, eeQuatres, l0, s7);
+  int& ee_site_index = joint_site_indices_[8];  // "<arm>_ee_site", see populateIndices()
   int& l0 = link_indices_[0];
   double eePosres[3] = {0};
   double eeQuatres[4] = {0};
-  franka_hardware_model_->getBSiteInALinkframe(eePosres, eeQuatres, l0, s7);
+  franka_hardware_model_->getBSiteInALinkframe(eePosres, eeQuatres, l0, ee_site_index);
 
   // transform data so that we can assign to O_T_EE
   double o_t_ee_rMVec[9] = {0};

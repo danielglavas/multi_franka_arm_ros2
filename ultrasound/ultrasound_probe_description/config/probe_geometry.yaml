@@ -3,7 +3,7 @@
 # When the real values are measured (P5-T1), change only this file, then regenerate the
 # meshes with scripts/generate_placeholder_meshes.py and rebuild. Units are in the key names.
 mount:
-  yaw_on_flange_deg: -135.0      # placeholder. Rotation of probe_mount about panda_link8 z; makes +y point away from the base in the sim start pose
+  yaw_on_flange_deg: -135.0      # placeholder until P5-T1. Rotation of probe_mount about panda_link8 z. Like Franka's gripper (-45) plus -90, so the mount lines up with the link 7 housing; with joint 7 at pi/4 (sim start pose) +y points away from the base
   thickness_z_m: 0.020           # placeholder
   width_x_m: 0.080               # placeholder
   extent_minus_y_m: 0.035        # placeholder. How far the block reaches past the probe axis on the -y side
