@@ -150,7 +150,16 @@ PhantomToBase              pose of the ground-truth phantom volume (synthetic ex
   numbers live in one place. Not committed: it holds the absolute path of Franka's mesh folder.
   `test/test_mujoco_model.py` loads it with MuJoCo and compares it with the URDF.
   - MuJoCo reads only binary STL; the probe parts are MuJoCo boxes plus the wedge as a mesh given
-    by its corner points. MuJoCo box sizes are half lengths.
+    by its corner points. MuJoCo box sizes are half lengths. Since P1-T4 the visual STL files are
+    binary too (RViz also refuses ASCII STL), so real meshes can be shared with MuJoCo in P5-T2.
+- **Probe simulation launch (P1-T4):** `ros2 launch ultrasound_scan_bringup probe_sim.launch.py`
+  (`start_probe_sim` in `~/start_env.sh`), arguments `use_rviz` and `unpause` (both default
+  `false`). It includes `franka_bringup`'s `launch_mujoco_ros_server.launch` and
+  `config/sim/single_sim_controllers.yaml` unchanged, with `modelfile` = `scene_probe.xml`;
+  starts `robot_state_publisher` (probe URDF, `use_sim_time: true`) and spawns
+  `joint_state_broadcaster` and `franka_robot_state_broadcaster` only. Without a motion
+  controller the sim hardware sets all actuator gains to 0, so the arm moves freely under
+  gravity compensation.
   - `panda_link0` has `quat="0 0 0 1"` (180 degrees about z against the MuJoCo world). Compare
     poses relative to `panda_link0`, never to the world.
   - Bodies without a joint are welded to their parent for contact filtering, so the probe bodies

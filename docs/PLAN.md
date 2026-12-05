@@ -1,6 +1,6 @@
 # PLAN: robotic ultrasound scanning with Panda, MoveIt2 and 3D Slicer
 
-Last updated: 2026-12-04 (P1-T3 done)
+Last updated: 2026-12-05 (P1-T4 done)
 Thesis deadline: **2027-05-01**. Real robot is required.
 
 This file is the **only** place where progress is tracked. The other documents explain; they do
@@ -223,8 +223,26 @@ and understood a first node.
   - For P5-T1: set the real robot's EE (Desk or `~/set_tcp_frame`) and load to the probe tip offset
     and the mount, probe and camera masses, so sim and robot control the same point.
   - Details in the brief's "Result".
-- [ ] **P1-T4 Bringup launch with probe** (code). `ultrasound_scan_bringup/launch/probe_sim.launch.py`.
+- [x] **P1-T4 Bringup launch with probe** (code). `ultrasound_scan_bringup/launch/probe_sim.launch.py`.
   Done when: one command starts the simulation with the probe, and Slicer shows the probe on the flange.
+  2026-12-05: started; brief in `docs/project/briefs/P1-T4.md`. Agreed with Daniel: own launch
+  reusing Franka's MuJoCo server launch and controller YAML unchanged; spawns only
+  `joint_state_broadcaster` and `franka_robot_state_broadcaster` (no motion controller, the arm
+  holds under gravcomp). `start_probe_sim` added to `~/start_env.sh`.
+  Done 2026-12-05:
+  - Build succeeds; `ultrasound_scan_bringup` 18 tests, `ultrasound_probe_description` 42 tests,
+    0 failures, 0 skipped.
+  - Daniel's run (`start_probe_sim use_rviz:=true`): `mujoco_ros` loads the generated model, the
+    hardware plugin and both broadcasters start. `tf2_echo panda_link0 probe_tip` in the start
+    pose: (0.307, -0.000, 0.459) m, rpy (180, 0, 90) degrees, as in P1-T3. MuJoCo, RViz and
+    Slicer show mount, probe and camera on the flange and follow a pose change. Slicer's warnings
+    are the known harmless ones (`STUDENT_GUIDE.md`); the MuJoCo crash on Ctrl-C is the known
+    upstream shutdown bug (P0-T2).
+  - Addendum A: RViz refused the ASCII STL meshes, so the P1-T2 generator now writes binary STL
+    (RViz, Slicer and MuJoCo all read it); meshes regenerated, tests read binary.
+  - With no controller running all actuator gains are 0, so the arm is free (gravcomp only). The
+    viewer's joint sliders work only while paused; while running, move the arm with a
+    perturbation (double-click a link, Ctrl + right-drag); checked, RViz and Slicer follow.
 - [ ] **P1-T5 Probe pose publisher node** (code, learning task). Python node that looks up
   `panda_link0` to `probe_tip` in tf and publishes it as `geometry_msgs/PoseStamped`. Brief is
   written out in `WORKFLOW.md` as example 1.
@@ -262,7 +280,7 @@ Goal: a list of poses can be planned and executed on the simulated robot with th
 - [ ] **P2-T7 Robot system upgrade to 4.2.2** (lab, Daniel). The robot runs 4.2.0; libfranka 0.9.2
   needs 4.2.1 or newer.
   Done when: Desk shows 4.2.2 and libfranka's `communication_test` connects from the lab PC.
-- [ ] **P2-R0 Real robot smoke test** (lab, Daniel with supervisor). Needs P2-T6 and P2-T7.
+- [ ] **P2-R0 Real robot smoke test** (lab, Daniel). Needs P2-T6 and P2-T7.
   Free-space only, with the existing probe and camera mount on the flange: first set its payload
   in Desk (about 1 kg, from P5-T1 or a first estimate). Bring up the real robot with the repo's
   real launch, mirror it in Slicer, execute one small MoveIt2 motion at low speed.
@@ -336,6 +354,10 @@ modelled, not designed.
   section 12 "The existing mount".
   Done when: dimensions, masses and the rechecked matrix are written down (non-private parts in the repo).
 - [ ] **P5-T2 Real dimensions into the models** (code). xacro, MJCF, SRDF, STL meshes. The Phase 1 tests must still pass.
+  Note from P1-T4: the placeholder MuJoCo model uses boxes because MuJoCo read no ASCII STL. With
+  binary STL (since P1-T4) the real mount mesh can be the MuJoCo visual geom
+  (`contype="0" conaffinity="0"`), shared with the URDF, with simple primitives or convex parts
+  for collision and mass and inertia from the YAML.
 - [ ] **P5-T3 Payload configuration** (lab). Mass, centre of mass and inertia of mount, probe and
   camera set on the robot. Done when: the external force estimate is near zero at five different free-space poses.
 - [ ] **P5-T4 Real bring-up with probe** (lab). Free-space MoveIt2 motion, Slicer mirrors.
@@ -427,3 +449,5 @@ Never cut: R0, M-B, the safety layer P8-T4, the evaluation P9-T3.
   Dimensions moved from xacro properties to one YAML file.
 - 2026-12-04: P1-T3 done; generated MuJoCo model with probe. First change to Franka C++ code:
   sim `O_T_EE` now uses the end-effector site (`robot_sim.cpp`, `ARCHITECTURE.md` section 9).
+- 2026-12-05: P1-T4 done; `probe_sim.launch.py` starts the probe simulation. Probe meshes switched
+  to binary STL (RViz refused ASCII).

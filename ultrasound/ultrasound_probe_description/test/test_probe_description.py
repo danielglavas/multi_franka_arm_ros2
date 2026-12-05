@@ -25,6 +25,7 @@ import importlib.util
 import math
 from pathlib import Path
 import re
+import struct
 import xml.etree.ElementTree as ElementTree
 
 from ament_index_python.packages import get_package_share_directory
@@ -126,13 +127,18 @@ def pivot_point(geometry):
 
 
 def read_stl_triangles(stl_path):
-    """Read the vertices of an ASCII STL file and return an array of shape (N, 3, 3)."""
-    text = Path(stl_path).read_text(encoding='utf-8')
-    vertices = [[float(value) for value in match.groups()]
-                for match in re.finditer(r'^\s*vertex\s+(\S+)\s+(\S+)\s+(\S+)\s*$', text,
-                                         flags=re.MULTILINE)]
-    assert len(vertices) > 0 and len(vertices) % 3 == 0
-    return np.array(vertices).reshape(-1, 3, 3)
+    """Read a binary STL file and return its vertices as a float64 array (N, 3, 3)."""
+    # Checks the file size is 84 + 50 * triangle count and the 80-byte header does not start
+    # with b'solid' (RViz would then treat the file as ASCII).
+    data = Path(stl_path).read_bytes()
+    assert len(data) >= 84
+    assert not data[:80].startswith(b'solid')
+    count = struct.unpack('<I', data[80:84])[0]
+    assert len(data) == 84 + 50 * count
+    record = np.dtype([('normal', '<f4', 3), ('vertices', '<f4', (3, 3)), ('attribute', '<u2')])
+    triangles = np.frombuffer(data, dtype=record, count=count, offset=84)
+    assert count > 0
+    return triangles['vertices'].astype(np.float64)
 
 
 def signed_volume(triangles):

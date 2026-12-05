@@ -17,8 +17,8 @@
 Generate the placeholder STL meshes of the probe, the camera and the probe mount.
 
 The sizes come from config/probe_geometry.yaml, the same file that urdf/probe.xacro reads, so
-the visual meshes and the URDF cannot disagree. All STL files are ASCII, in metres, with
-outward-facing triangles (counter-clockwise seen from outside).
+the visual meshes and the URDF cannot disagree. All STL files are binary (RViz refuses ASCII
+STL files), in metres, with outward-facing triangles (counter-clockwise seen from outside).
 
 Usage: generate_placeholder_meshes.py [--config YAML] [--output-dir DIR]
 """
@@ -27,6 +27,7 @@ import argparse
 import io
 import math
 from pathlib import Path
+import struct
 import sys
 
 import numpy as np
@@ -221,34 +222,35 @@ def triangle_normal(triangle):
     return normal / length
 
 
-def write_ascii_stl(stream, solid_name, triangles):
-    """Write the triangles to the open text stream as one ASCII STL solid (metres)."""
-    stream.write(f'solid {solid_name}\n')
+def write_binary_stl(stream, solid_name, triangles):
+    """Write the triangles to the open binary stream as one binary STL solid (metres)."""
+    # Layout, little-endian: 80-byte header, uint32 triangle count, then per triangle 12 float32
+    # (normal, vertex a, vertex b, vertex c) and a uint16 attribute byte count (0).
+    header_text = f'binary STL {solid_name}, made by generate_placeholder_meshes.py'
+    header = header_text.encode('ascii').ljust(80, b' ')
+    # RViz treats a file that starts with "solid" as ASCII, so the header must not.
+    assert len(header) == 80 and not header.startswith(b'solid')
+    stream.write(header)
+    stream.write(struct.pack('<I', len(triangles)))
     for triangle in triangles:
         normal = triangle_normal(triangle)
-        stream.write('  facet normal {:.12e} {:.12e} {:.12e}\n'.format(*normal))
-        stream.write('    outer loop\n')
-        for vertex in triangle:
-            stream.write('      vertex {:.12e} {:.12e} {:.12e}\n'.format(*vertex))
-        stream.write('    endloop\n')
-        stream.write('  endfacet\n')
-    stream.write(f'endsolid {solid_name}\n')
+        stream.write(struct.pack('<12fH', *normal, *np.asarray(triangle).reshape(9), 0))
 
 
 def generate_meshes(config):
-    """Return {file name: STL text} for the three meshes. Raises ValueError for bad input."""
+    """Return {file name: STL bytes} for the three meshes. Raises ValueError for bad input."""
     validate_config(config)
     solids = {
         'probe_mount.stl': ('probe_mount', mount_geometry(config)),
         'probe.stl': ('probe', probe_geometry(config)),
         'camera.stl': ('camera', camera_geometry(config)),
     }
-    texts = {}
+    contents = {}
     for file_name, (solid_name, triangles) in solids.items():
-        buffer = io.StringIO()
-        write_ascii_stl(buffer, solid_name, triangles)
-        texts[file_name] = buffer.getvalue()
-    return texts
+        buffer = io.BytesIO()
+        write_binary_stl(buffer, solid_name, triangles)
+        contents[file_name] = buffer.getvalue()
+    return contents
 
 
 def main(argv=None):
@@ -264,14 +266,14 @@ def main(argv=None):
     arguments = parser.parse_args(argv)
 
     try:
-        texts = generate_meshes(load_config(arguments.config))
+        contents = generate_meshes(load_config(arguments.config))
     except ValueError as error:
         print(f'error: {error}', file=sys.stderr)
         return 1
     arguments.output_dir.mkdir(parents=True, exist_ok=True)
-    for file_name, text in texts.items():
+    for file_name, content in contents.items():
         output_path = arguments.output_dir / file_name
-        output_path.write_text(text, encoding='utf-8')
+        output_path.write_bytes(content)
         print(f'wrote {output_path}')
     return 0
 

@@ -12,15 +12,21 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# Build file of ultrasound_scan_bringup. Empty skeleton: launch files come with P1-T4.
+# Build file of ultrasound_scan_bringup: installs the launch files and runs the launch file tests.
 cmake_minimum_required(VERSION 3.8)
 project(ultrasound_scan_bringup)
 
 find_package(ament_cmake REQUIRED)
 
+# Launch files end up in share/ultrasound_scan_bringup/launch.
+install(DIRECTORY launch DESTINATION share/${PROJECT_NAME})
+
 if(BUILD_TESTING)
   find_package(ament_lint_auto REQUIRED)
   ament_lint_auto_find_test_dependencies()
+
+  find_package(ament_cmake_pytest REQUIRED)
+  ament_add_pytest_test(test_probe_sim_launch test/test_probe_sim_launch.py)
 endif()
 
 ament_package()
