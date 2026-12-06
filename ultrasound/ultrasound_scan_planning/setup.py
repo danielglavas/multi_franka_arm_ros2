@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Install script of ultrasound_scan_planning (empty skeleton, no nodes yet)."""
+"""Install script of ultrasound_scan_planning (registers the probe_pose_publisher node)."""
 
 from setuptools import find_packages, setup
 
@@ -36,7 +36,11 @@ setup(
     license='Apache-2.0',
     tests_require=['pytest'],
     entry_points={
+        # Each entry creates an executable that `ros2 run ultrasound_scan_planning <name>`
+        # starts: "<executable name> = <python module>:<function to call>".
         'console_scripts': [
+            'probe_pose_publisher = '
+            'ultrasound_scan_planning.probe_pose_publisher:main',
         ],
     },
 )

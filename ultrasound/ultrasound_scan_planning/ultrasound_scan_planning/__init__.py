@@ -12,4 +12,10 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Python package of ultrasound_scan_planning (empty skeleton; code arrives with P1-T5)."""
+"""
+Python package of ultrasound_scan_planning.
+
+Modules:
+    pose_conversion: pure function TransformStamped -> PoseStamped (no ROS node code).
+    probe_pose_publisher: node that publishes the probe tip pose on /scan/probe_pose.
+"""

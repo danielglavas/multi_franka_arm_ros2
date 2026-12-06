@@ -1,6 +1,6 @@
 # PLAN: robotic ultrasound scanning with Panda, MoveIt2 and 3D Slicer
 
-Last updated: 2026-12-05 (P1-T4 done)
+Last updated: 2026-12-06 (P1-T5 done)
 Thesis deadline: **2027-05-01**. Real robot is required.
 
 This file is the **only** place where progress is tracked. The other documents explain; they do
@@ -243,10 +243,22 @@ and understood a first node.
   - With no controller running all actuator gains are 0, so the arm is free (gravcomp only). The
     viewer's joint sliders work only while paused; while running, move the arm with a
     perturbation (double-click a link, Ctrl + right-drag); checked, RViz and Slicer follow.
-- [ ] **P1-T5 Probe pose publisher node** (code, learning task). Python node that looks up
+- [x] **P1-T5 Probe pose publisher node** (code, learning task). Python node that looks up
   `panda_link0` to `probe_tip` in tf and publishes it as `geometry_msgs/PoseStamped`. Brief is
   written out in `WORKFLOW.md` as example 1.
   Done when: unit tests pass and `ros2 topic echo /scan/probe_pose` shows the pose changing with the robot.
+  2026-12-05: started; brief in `docs/project/briefs/P1-T5.md`. Agreed with Daniel: Sonnet writes
+  it with detailed teaching comments (Daniel learns by reading); added to example 1: sim time,
+  rclpy node tests with own test frames, `ValueError` plus exit code 1 on a bad rate.
+  Done 2026-12-06:
+  - Build succeeds; 10 tests, 0 failures, 0 skipped (3 conversion, 4 node, 3 linters). Use
+    `colcon test-result --test-result-base build/ultrasound_scan_planning`: without it, old
+    results of other packages in `build/` are counted.
+  - Daniel's run with `start_probe_sim` and `use_sim_time:=true`: start pose (0.3069, 0.0000,
+    0.4593) m, quaternion (0.7071, 0.7071, 0, 0) = rpy (180, 0, 90) degrees, as `tf2_echo` in
+    P1-T4; pose changes after moving the arm; stamps are sim time. One "transform does not exist
+    yet" warning at startup is normal.
+  - Node test: tf2 normalises quaternions, so the test compares against the normalised value.
 - [ ] **P1-T6 Probe transform in Slicer, verified** (config, Daniel). Create the tf lookup in
   Slicer and compare its numbers with `tf2_echo` at three different robot poses.
   Done when: position agrees within 0.1 mm and rotation within 0.1 degree after unit conversion,
@@ -451,3 +463,4 @@ Never cut: R0, M-B, the safety layer P8-T4, the evaluation P9-T3.
   sim `O_T_EE` now uses the end-effector site (`robot_sim.cpp`, `ARCHITECTURE.md` section 9).
 - 2026-12-05: P1-T4 done; `probe_sim.launch.py` starts the probe simulation. Probe meshes switched
   to binary STL (RViz refused ASCII).
+- 2026-12-06: P1-T5 done; `probe_pose_publisher` publishes `/scan/probe_pose`.

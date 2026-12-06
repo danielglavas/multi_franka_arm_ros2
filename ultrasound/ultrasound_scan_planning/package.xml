@@ -1,12 +1,17 @@
 <?xml version="1.0"?>
 <?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
-<!-- Package manifest of ultrasound_scan_planning: surface processing and path generation (empty skeleton). -->
+<!-- Package manifest of ultrasound_scan_planning: surface processing and path generation (so far only the probe pose publisher). -->
 <package format="3">
   <name>ultrasound_scan_planning</name>
   <version>0.0.0</version>
   <description>Surface processing, scan path generation, synthetic surface publisher and probe pose publisher.</description>
   <maintainer email="daniel.glavas@hotmail.com">Daniel Glavas</maintainer>
   <license>Apache-2.0</license>
+
+  <!-- Needed at run time: the ROS 2 Python client, the Python tf2 package (module tf2_ros) and the message types. -->
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>tf2_ros_py</exec_depend>
+  <exec_depend>geometry_msgs</exec_depend>
 
   <test_depend>ament_copyright</test_depend>
   <test_depend>ament_flake8</test_depend>
