@@ -206,8 +206,11 @@ Most lost hours are in the first two.
   it. Install into Slicer's Python from the Slicer Python console with `slicer.util.pip_install("name")`.
   `rclpy` cannot be used there at all.
 - **Coordinates.** Slicer works in millimetres, in the RAS patient coordinate system. ROS works in
-  metres. Find out exactly what SlicerROS2 converts (task P1-T6) and write it in
-  `ARCHITECTURE.md`. A reconstruction that is 1000 times too small or mirrored is this.
+  metres. SlicerROS2 multiplies positions by 1000 and keeps rotations and axes as they are:
+  ROS x, y, z = Slicer R, A, S (measured in P1-T6, details in `ARCHITECTURE.md` section 6). A
+  reconstruction that is 1000 times too small or mirrored means something bypassed this conversion.
+- **Comparing numbers with tf2_echo.** Use `tf2_echo -p 6 <parent> <child>`: the default of 3
+  decimals is 1 mm. Pause MuJoCo first; then `/tf` stops and tf2_echo and Slicer show the same message.
 - **One scale for the whole robot.** Symptom: the robot is tiny (or huge) in Slicer but fine in
   RViz. Cause: SlicerROS2 (`e7bf7fe`) takes the `scale` of the meshes, keeps only the last one, and
   applies it to every link. So all robot meshes, including our probe, mount and camera STLs, must be

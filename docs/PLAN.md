@@ -1,6 +1,6 @@
 # PLAN: robotic ultrasound scanning with Panda, MoveIt2 and 3D Slicer
 
-Last updated: 2026-12-06 (P1-T5 done)
+Last updated: 2026-12-06 (P1-T6 done)
 Thesis deadline: **2027-05-01**. Real robot is required.
 
 This file is the **only** place where progress is tracked. The other documents explain; they do
@@ -259,10 +259,25 @@ and understood a first node.
     P1-T4; pose changes after moving the arm; stamps are sim time. One "transform does not exist
     yet" warning at startup is normal.
   - Node test: tf2 normalises quaternions, so the test compares against the normalised value.
-- [ ] **P1-T6 Probe transform in Slicer, verified** (config, Daniel). Create the tf lookup in
+- [x] **P1-T6 Probe transform in Slicer, verified** (config, Daniel). Create the tf lookup in
   Slicer and compare its numbers with `tf2_echo` at three different robot poses.
   Done when: position agrees within 0.1 mm and rotation within 0.1 degree after unit conversion,
   and the unit and axis convention found is written into `ARCHITECTURE.md`.
+  2026-12-06: started; procedure and comparison helper in `docs/project/briefs/P1-T6.md`.
+  Agreed with Daniel: `tf2_echo -p 6` (default 3 decimals = 1 mm is too coarse), readings taken
+  with MuJoCo paused so both show the same tf message. Expected from SlicerROS2's code: metres x
+  1000, rotation unchanged, ROS x/y/z = Slicer R/A/S (to be confirmed by the run).
+  Done 2026-12-06:
+  - Daniel's run with `start_probe_sim`: in three poses (start pose and two with the wrist
+    turned) Slicer agrees with `tf2_echo` within 0.0006 mm and 0.0001 degrees (limit 0.1 mm,
+    0.1 degree); the remaining error is tf2_echo's 6-decimal rounding. The LPS-flip hypothesis
+    fails by 614 to 839 mm. Start pose (306.89, 0.00, 459.28) mm, as in P1-T4 and P1-T5.
+  - Convention confirmed and written into `ARCHITECTURE.md` section 6 and `STUDENT_GUIDE.md`
+    section 8: m x 1000 = mm, rotation unchanged, ROS x/y/z = Slicer R/A/S, `panda_link0` at
+    the Slicer origin.
+  - `/tf` stops while MuJoCo is paused (checked). A point at (0, 0, 0) under the lookup
+    transform rides on the probe tip. Numbers in the brief's "Result".
+  - No build or tests: the task changed only documentation.
 
 ## Phase 2: MoveIt2 on the simulation (Dec 14 to Jan 3)
 
@@ -464,3 +479,4 @@ Never cut: R0, M-B, the safety layer P8-T4, the evaluation P9-T3.
 - 2026-12-05: P1-T4 done; `probe_sim.launch.py` starts the probe simulation. Probe meshes switched
   to binary STL (RViz refused ASCII).
 - 2026-12-06: P1-T5 done; `probe_pose_publisher` publishes `/scan/probe_pose`.
+- 2026-12-06: P1-T6 done; SlicerROS2 tf lookup verified (m x 1000, no axis flip).

@@ -109,8 +109,17 @@ Model of these frames (P1-T2, `ultrasound_probe_description`):
 Conventions:
 
 - ROS: metres, radians, right-handed frames (REP 103). Quaternions in messages are x, y, z, w.
-- Slicer: millimetres, RAS coordinates. SlicerROS2 converts for tf lookups **(verify, and record
-  the exact behaviour here after task P1-T6)**.
+- Slicer: millimetres, RAS coordinates. SlicerROS2 (`e7bf7fe`) converts tf lookups as follows,
+  verified in P1-T6 (2026-12-06) at three poses within 0.0006 mm and 0.0001 degrees:
+  - translation: ROS metres x 1000 = Slicer millimetres (`MRML/vtkROS2ToSlicer.cxx`; the
+    constant is named `MM_TO_M_CONVERSION` but converts m to mm). Slicer to ROS divides by 1000.
+  - rotation: the quaternion becomes the 3x3 matrix unchanged.
+  - axes: no flip. ROS x, y, z of the lookup's parent frame = Slicer R, A, S. With the robot
+    added without a parent transform, `panda_link0` is the Slicer origin.
+  - timing: the lookup takes the latest transform (`tf2::TimePointZero`) and updates the node
+    only when the stamp changes; Slicer has no access to the stamp through the node.
+  - The lookup `panda_link0 -> probe_tip` is a `vtkMRMLLinearTransformNode` named
+    `ros2:tf2lookup:panda_link0Toprobe_tip`; its matrix is `ProbeToBase` of section 7.
 - STL files carry no unit. Export them in metres and leave out the `scale` attribute in the xacro.
   The installed SlicerROS2 (`e7bf7fe`) keeps one scale for the whole robot: each mesh's `scale`
   overwrites it (`MRML/vtkMRMLROS2RobotNode.cxx` line 213) and it is applied to all links (line 311),
