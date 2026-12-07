@@ -332,9 +332,12 @@ Goal: a list of poses can be planned and executed on the simulated robot with th
   then install and build this workspace there (libfranka 0.9.2, MuJoCo 3.2.0, Eigen 3.3.9 as on
   this laptop; `sudo` steps are Daniel's).
   Done when: the workspace builds on the lab PC and its tests match `TEST_BASELINE.md`.
+  2026-12-08: step-by-step guide in `docs/project/LAB_PC_SETUP.md` (Parts A to G; Slicer in Part J).
 - [ ] **P2-T7 Robot system upgrade to 4.2.2** (lab, Daniel). The robot runs 4.2.0; libfranka 0.9.2
   needs 4.2.1 or newer.
   Done when: Desk shows 4.2.2 and libfranka's `communication_test` connects from the lab PC.
+  2026-12-08: steps in `docs/project/LAB_PC_SETUP.md` Parts H and I. Ask first who else uses the
+  robot: the upgrade probably ends support for libfranka 0.8.x and older.
 - [ ] **P2-R0 Real robot smoke test** (lab, Daniel). Needs P2-T6 and P2-T7.
   Free-space only, with the existing probe and camera mount on the flange: first set its payload
   in Desk (about 1 kg, from P5-T1 or a first estimate). Bring up the real robot with the repo's
