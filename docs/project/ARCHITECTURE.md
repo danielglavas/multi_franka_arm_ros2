@@ -49,7 +49,7 @@ All under `ultrasound/` in the repo.
 | Node | Package | Language | Phase | Role |
 |---|---|---|---|---|
 | `probe_pose_publisher` | planning | Python | 1 | tf lookup base to `probe_tip`, publishes `PoseStamped` |
-| `planning_scene_publisher` | execution | C++ or Python | 2 | adds table and phantom collision objects from YAML |
+| `planning_scene_publisher` | execution | C++ | 2 | adds table and phantom collision objects from YAML |
 | `scan_path_executor` | execution | C++ | 2 | plans and executes a pose list with MoveIt2 |
 | `synthetic_surface_publisher` | planning | Python | 3 | stand-in for the camera |
 | `scan_path_generator` | planning | Python | 3 | waypoints plus surface to probe poses |
@@ -238,8 +238,18 @@ PhantomToBase              pose of the ground-truth phantom volume (synthetic ex
   - Both `panda_arm_controller` and `multi_mode_controller` command the joint efforts, so only one
     may be active. One `switch_controller` request swaps them (checked 2026-12-07); while the MMC
     is active, MoveIt's Execute is refused ("Controller is not running").
+  - Planning scene (P2-T3): `config/planning_scene.yaml` lists box collision objects (`table`,
+    `phantom`; table values are placeholders until measured). The one-shot C++ node
+    `planning_scene_publisher` (package `ultrasound_scan_execution`) reads it, gets move_group's
+    allowed collision matrix (`/get_planning_scene`), adds the allowed contact pairs, sends one
+    scene diff (`/apply_planning_scene`) and exits; the objects stay in move_group. The launch
+    argument `load_planning_scene` (default `true`) switches it off. The table lists
+    `panda_link0` under `allowed_contact_links`: the lowest point of `panda_link0`'s collision
+    geometry is z = -0.03 m, below the surface the robot stands on (z = 0), so a table with its
+    top at z = 0 would collide with it in every state.
   - Launch arguments: `use_rviz` (default `true`), `unpause` (`false`),
-    `load_multi_mode_controller` (`false`). Every node uses sim time.
+    `load_multi_mode_controller` (`false`), `load_planning_scene` (`true`). Every node uses sim
+    time.
 - Launch files take the mode as an argument where possible, so the same nodes run on both.
 - Free-space motion uses MoveIt2 with a joint trajectory controller. Contact scanning uses an
   impedance controller (D7). Switching between them is a controller switch, done by the executor.

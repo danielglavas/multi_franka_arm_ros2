@@ -1,0 +1,31 @@
+# Planning scene objects (table and phantom) that the node planning_scene_publisher adds to
+# MoveIt's planning scene, so MoveIt refuses plans that pass through them.
+#
+# Units: metres for all lengths. Orientations are quaternions in x, y, z, w order (normalised
+# by the loader). Poses are in the frame `frame_id`; size_m is the full edge length of the box
+# along the box's own x, y and z axes; position_m is the box centre.
+#
+# The table values are PLACEHOLDERS until LAB_CHECKLIST.md has the measured table (size and
+# height relative to the robot base). The phantom size is the CIRS 057A (26 x 19 x 12.5 cm).
+#
+# Why the table lists panda_link0: the lowest point of panda_link0's collision geometry (the
+# probe URDF's cylinder and spheres) is z = -0.03 m, 3 cm below the surface the robot stands on
+# (z = 0). A table with its top at z = 0 therefore overlaps panda_link0 in every robot state,
+# so this contact is put into MoveIt's allowed collision matrix (allowed_contact_links).
+frame_id: panda_link0
+collision_objects:
+  - id: table
+    shape: box
+    # Placeholder until measured in the lab. Modelled as a solid block from the floor to the
+    # table top, so MoveIt cannot plan under the table either.
+    size_m: [1.2, 1.2, 0.75]
+    position_m: [0.3, 0.0, -0.375]     # box centre; top face at z = 0 (robot base surface)
+    orientation_xyzw: [0.0, 0.0, 0.0, 1.0]
+    allowed_contact_links: [panda_link0]
+  - id: phantom
+    shape: box
+    # CIRS 057A abdomen phantom, 26 x 19 x 12.5 cm; long side along y. Position is a first guess.
+    size_m: [0.19, 0.26, 0.125]
+    position_m: [0.5, 0.0, 0.0625]     # on the table top
+    orientation_xyzw: [0.0, 0.0, 0.0, 1.0]
+    allowed_contact_links: []

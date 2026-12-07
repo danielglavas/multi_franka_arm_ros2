@@ -27,6 +27,9 @@ all on simulation time (use_sim_time true, MuJoCo publishes /clock):
     multi_mode_controller (inactive, so it can be switched on later by hand),
   - move_group (MoveIt2) with the planning group panda_probe, KDL inverse kinematics, the OMPL
     planners, and execution through /panda_arm_controller/follow_joint_trajectory,
+  - planning_scene_publisher (one-shot, with load_planning_scene:=true, the default): adds the
+    table and phantom from config/planning_scene.yaml to move_group's planning scene, then exits.
+    It only changes the planning scene and never moves the robot,
   - optionally RViz with the MotionPlanning display.
 
 Left out compared with franka_moveit_config/launch/sim_moveit.launch.py:
@@ -81,6 +84,7 @@ def probe_sim_moveit_file_paths() -> dict:
             bringup_share, 'config', 'probe_moveit_sim_controllers.yaml'),
         'ompl_planning_config': os.path.join(franka_moveit_share, 'config', 'ompl_planning.yaml'),
         'rviz_config': os.path.join(bringup_share, 'rviz', 'probe_moveit.rviz'),
+        'planning_scene_config': os.path.join(bringup_share, 'config', 'planning_scene.yaml'),
     }
 
 
@@ -142,6 +146,10 @@ def generate_launch_description() -> LaunchDescription:
     declare_unpause = DeclareLaunchArgument(
         'unpause', default_value='false',
         description='Start the MuJoCo simulation running instead of paused.')
+    declare_load_planning_scene = DeclareLaunchArgument(
+        'load_planning_scene', default_value='true',
+        description="Add the table and phantom from config/planning_scene.yaml to MoveIt's "
+                    'planning scene.')
     declare_load_multi_mode_controller = DeclareLaunchArgument(
         'load_multi_mode_controller', default_value='false',
         description='Also load multi_mode_controller (inactive), for switching to impedance '
@@ -152,6 +160,7 @@ def generate_launch_description() -> LaunchDescription:
     moveit_controllers_yaml = load_yaml_file(paths['moveit_controllers_config'])
     ompl_planning_yaml = load_yaml_file(paths['ompl_planning_config'])
     load_yaml_file(paths['sim_controllers_config'])  # only checked here, MuJoCo reads it itself
+    load_yaml_file(paths['planning_scene_config'])  # only checked here, the node reads it itself
 
     # MuJoCo server: Franka's XML launch file, reused unchanged. The plugin config makes MuJoCo
     # load ros2_control with namespace '' and read robot_description from the node
@@ -245,6 +254,15 @@ def generate_launch_description() -> LaunchDescription:
             use_sim_time,
         ])
 
+    # One-shot node: waits for move_group's services, adds the table and phantom, then exits.
+    planning_scene_publisher = Node(
+        package='ultrasound_scan_execution',
+        executable='planning_scene_publisher',
+        name='planning_scene_publisher',
+        output='screen',
+        parameters=[{'scene_file': paths['planning_scene_config']}, use_sim_time],
+        condition=IfCondition(LaunchConfiguration('load_planning_scene')))
+
     # RViz needs the same description, semantic, kinematics and OMPL parameters as move_group.
     rviz = Node(
         package='rviz2',
@@ -264,11 +282,13 @@ def generate_launch_description() -> LaunchDescription:
     return LaunchDescription([
         declare_use_rviz,
         declare_unpause,
+        declare_load_planning_scene,
         declare_load_multi_mode_controller,
         mujoco_server,
         robot_state_publisher,
         *controller_spawners,
         multi_mode_controller_spawner,
         move_group,
+        planning_scene_publisher,
         rviz,
     ])

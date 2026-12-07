@@ -311,9 +311,14 @@ Goal: a list of poses can be planned and executed on the simulated robot with th
     `rviz/probe_moveit.rviz` from RViz. Harmless messages in `STUDENT_GUIDE.md` section 14.
   - For P2-T4: no joint acceleration limits are set (MoveIt uses 1 rad/s²).
   - `start_probe_moveit_sim` added to `~/start_env.sh`.
-- [ ] **P2-T3 Planning scene from a file** (code). Node that adds the table and a placeholder
+- [~] **P2-T3 Planning scene from a file** (code). Node that adds the table and a placeholder
   phantom as collision objects from a YAML file.
   Done when: objects appear in RViz and a plan through the table is refused.
+  2026-12-07: started; brief in `docs/project/briefs/P2-T3.md`. Agreed with Daniel: C++ node
+  `planning_scene_publisher` in `ultrasound_scan_execution` (settles the language left open in
+  D4), boxes only, one-shot via `/get_planning_scene` + `/apply_planning_scene`. Found:
+  `panda_link0`'s collision spheres reach 3 cm below the base, so the table gets an allowed
+  contact with `panda_link0` in the ACM.
 - [ ] **P2-T4 Scan path executor** (code). C++ node using `MoveGroupInterface`: receives a
   `PoseArray`, plans the approach, computes a Cartesian path through the poses, and executes
   **only** when its `execute` service is called. Refuses when the achieved path fraction is below a threshold.

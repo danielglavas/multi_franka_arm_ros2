@@ -101,21 +101,22 @@ def test_file_paths_exist(launch_module):
     assert set(paths) == {
         'robot_xacro', 'mujoco_scene', 'mujoco_server_launch', 'srdf_xacro', 'kinematics_config',
         'moveit_controllers_config', 'sim_controllers_config', 'ompl_planning_config',
-        'rviz_config'}
+        'rviz_config', 'planning_scene_config'}
     for key, path in paths.items():
         assert Path(path).is_file(), f'{key}: {path} is not a file'
 
 
 def test_launch_arguments_and_defaults(description):
-    """The three launch arguments exist with their default values; one MuJoCo include exists."""
+    """The four launch arguments exist with their default values; one MuJoCo include exists."""
     assert isinstance(description, LaunchDescription)
     arguments = {entity.name: entity for entity in description.entities
                  if isinstance(entity, DeclareLaunchArgument)}
-    assert set(arguments) == {'use_rviz', 'unpause', 'load_multi_mode_controller'}
+    assert set(arguments) == {
+        'use_rviz', 'unpause', 'load_multi_mode_controller', 'load_planning_scene'}
     defaults = {name: argument.default_value[0].perform(None)
                 for name, argument in arguments.items()}
     assert defaults == {'use_rviz': 'true', 'unpause': 'false',
-                        'load_multi_mode_controller': 'false'}
+                        'load_multi_mode_controller': 'false', 'load_planning_scene': 'true'}
     includes = [e for e in description.entities if isinstance(e, IncludeLaunchDescription)]
     assert len(includes) == 1
 
@@ -178,6 +179,32 @@ def test_rviz_node_has_same_moveit_parameters_and_sim_time(description):
     assert parameters['robot_description_kinematics.panda_probe.kinematics_solver']
     assert parameters['move_group.panda_probe.planner_configs']
     assert 'robot_description_semantic' in parameters
+
+
+def test_load_planning_scene_argument_defaults_to_true(description):
+    """The launch argument load_planning_scene is declared and its default is true."""
+    arguments = {entity.name: entity for entity in description.entities
+                 if isinstance(entity, DeclareLaunchArgument)}
+    assert 'load_planning_scene' in arguments
+    assert arguments['load_planning_scene'].default_value[0].perform(None) == 'true'
+
+
+def test_planning_scene_publisher_node(description):
+    """One planning_scene_publisher node: conditional, sim time, scene file that exists."""
+    publishers = find_nodes(description, 'ultrasound_scan_execution', 'planning_scene_publisher')
+    assert len(publishers) == 1
+    publisher = publishers[0]
+    assert isinstance(publisher.condition, IfCondition)
+    # The condition must follow the launch argument load_planning_scene.
+    for argument_value, expected in (('true', True), ('false', False)):
+        context = LaunchContext()
+        context.launch_configurations['load_planning_scene'] = argument_value
+        assert publisher.condition.evaluate(context) is expected
+    parameters = flatten_node_parameters(publisher)
+    assert parameters['use_sim_time'] is True
+    scene_file = Path(parameters['scene_file'])
+    assert scene_file.is_file(), f'scene_file {scene_file} does not exist'
+    assert scene_file.as_posix().endswith('config/planning_scene.yaml')
 
 
 def test_rviz_config_motion_planning_display(launch_module):

@@ -12,8 +12,9 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# Build file of ultrasound_scan_execution: one helper library, its gtest, and the linters
-# (with cppcheck switched on for this package only).
+# Build file of ultrasound_scan_execution: one helper library (path fraction check, planning scene
+# loader), the planning_scene_publisher node, their gtests, and the linters (with cppcheck
+# switched on for this package only).
 cmake_minimum_required(VERSION 3.8)
 project(ultrasound_scan_execution)
 
@@ -27,11 +28,25 @@ if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
 endif()
 
 find_package(ament_cmake REQUIRED)
+find_package(rclcpp REQUIRED)
+find_package(moveit_msgs REQUIRED)
+find_package(moveit_core REQUIRED)
+find_package(yaml_cpp_vendor REQUIRED)
+find_package(yaml-cpp REQUIRED)
 
-add_library(ultrasound_scan_execution_helpers src/path_fraction_check.cpp)
+add_library(ultrasound_scan_execution_helpers
+  src/path_fraction_check.cpp
+  src/planning_scene_loader.cpp)
 target_include_directories(ultrasound_scan_execution_helpers PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
   $<INSTALL_INTERFACE:include>)
+ament_target_dependencies(ultrasound_scan_execution_helpers PUBLIC moveit_msgs moveit_core)
+target_link_libraries(ultrasound_scan_execution_helpers PUBLIC yaml-cpp)
+
+# Node that adds the table and phantom from a YAML file to move_group's planning scene.
+add_executable(planning_scene_publisher src/planning_scene_publisher.cpp)
+target_link_libraries(planning_scene_publisher ultrasound_scan_execution_helpers)
+ament_target_dependencies(planning_scene_publisher rclcpp moveit_msgs)
 
 install(DIRECTORY include/ DESTINATION include)
 install(
@@ -41,8 +56,11 @@ install(
   LIBRARY DESTINATION lib
   RUNTIME DESTINATION bin)
 
+install(TARGETS planning_scene_publisher DESTINATION lib/${PROJECT_NAME})
+
 ament_export_targets(export_ultrasound_scan_execution_helpers HAS_LIBRARY_TARGET)
 ament_export_include_directories(include)
+ament_export_dependencies(rclcpp moveit_msgs moveit_core yaml_cpp_vendor yaml-cpp)
 
 if(BUILD_TESTING)
   find_package(ament_lint_auto REQUIRED)
@@ -60,6 +78,14 @@ if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
   ament_add_gtest(test_path_fraction_check test/test_path_fraction_check.cpp)
   target_link_libraries(test_path_fraction_check ultrasound_scan_execution_helpers)
+
+  # The test reads planning_scene.yaml straight from the bringup package's source folder. The
+  # installed share directory would need a test dependency on ultrasound_scan_bringup, which
+  # already depends on this package (a dependency cycle).
+  ament_add_gtest(test_planning_scene_loader test/test_planning_scene_loader.cpp)
+  target_link_libraries(test_planning_scene_loader ultrasound_scan_execution_helpers)
+  target_compile_definitions(test_planning_scene_loader PRIVATE
+    PLANNING_SCENE_YAML_PATH="${CMAKE_CURRENT_SOURCE_DIR}/../ultrasound_scan_bringup/config/planning_scene.yaml")
 endif()
 
 ament_package()
