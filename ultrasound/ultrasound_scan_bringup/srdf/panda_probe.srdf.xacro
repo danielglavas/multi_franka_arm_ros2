@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SRDF of the Panda with the placeholder ultrasound probe (P2-T2).
+     The URDF says how the robot is built. This file adds what MoveIt needs on top of it:
+       - the planning group panda_probe, a kinematic chain from panda_link0 to probe_tip,
+       - the named group states ready and extended (from Franka's group_definition macro),
+       - the virtual joint that fixes the robot to the world,
+       - the disabled collision pairs. A disabled collision pair is a disable_collisions entry:
+         MoveIt then skips the collision check between those two links. All entries together form
+         the Allowed Collision Matrix (ACM). The reason attribute is only a label for people,
+         MoveIt ignores it.
+     There is no end_effector element and no hand: the Franka hand is not part of this robot. -->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="panda">
+
+  <!-- Name prefix of the arm links and joints (panda_link0, panda_joint1, ...). Franka's macros
+       need it. Frame names stay panda_*, only one arm exists. -->
+  <xacro:arg name="arm_id" default="panda"/>
+  <xacro:property name="arm_id" value="$(arg arm_id)"/>
+
+  <!-- Planning group panda_probe and its group states, from Franka's macro. -->
+  <xacro:include filename="$(find franka_moveit_config)/srdf/group_definition.xacro"/>
+  <xacro:group_definition arm_id="${arm_id}" group_name="${arm_id}_probe" tip_link="probe_tip"/>
+
+  <!-- The robot base is fixed to the world, as in Franka's SRDF. -->
+  <virtual_joint name="virtual_joint" type="fixed" parent_frame="world" child_link="${arm_id}_link0"/>
+
+  <!-- Group 1 of 2: the 22 arm pairs. Copied from Franka's franka_moveit_config/srdf/panda_arm.xacro
+       with the same reason values. They hold for the arm itself and do not depend on the end
+       effector. The test test_probe_moveit_config.py compares them with Franka's file, so a
+       change there is noticed. -->
+  <disable_collisions link1="${arm_id}_link0" link2="${arm_id}_link1" reason="Adjacent"/>
+  <disable_collisions link1="${arm_id}_link0" link2="${arm_id}_link2" reason="Never"/>
+  <disable_collisions link1="${arm_id}_link0" link2="${arm_id}_link3" reason="Never"/>
+  <disable_collisions link1="${arm_id}_link0" link2="${arm_id}_link4" reason="Never"/>
+  <disable_collisions link1="${arm_id}_link1" link2="${arm_id}_link2" reason="Adjacent"/>
+  <disable_collisions link1="${arm_id}_link1" link2="${arm_id}_link3" reason="Never"/>
+  <disable_collisions link1="${arm_id}_link1" link2="${arm_id}_link4" reason="Never"/>
+  <disable_collisions link1="${arm_id}_link2" link2="${arm_id}_link3" reason="Adjacent"/>
+  <disable_collisions link1="${arm_id}_link2" link2="${arm_id}_link4" reason="Never"/>
+  <disable_collisions link1="${arm_id}_link2" link2="${arm_id}_link6" reason="Never"/>
+  <disable_collisions link1="${arm_id}_link3" link2="${arm_id}_link4" reason="Adjacent"/>
+  <disable_collisions link1="${arm_id}_link3" link2="${arm_id}_link5" reason="Never"/>
+  <disable_collisions link1="${arm_id}_link3" link2="${arm_id}_link6" reason="Never"/>
+  <disable_collisions link1="${arm_id}_link3" link2="${arm_id}_link7" reason="Never"/>
+  <disable_collisions link1="${arm_id}_link4" link2="${arm_id}_link5" reason="Adjacent"/>
+  <disable_collisions link1="${arm_id}_link4" link2="${arm_id}_link6" reason="Never"/>
+  <disable_collisions link1="${arm_id}_link4" link2="${arm_id}_link7" reason="Never"/>
+  <disable_collisions link1="${arm_id}_link4" link2="${arm_id}_link8" reason="Never"/>
+  <disable_collisions link1="${arm_id}_link5" link2="${arm_id}_link6" reason="Adjacent"/>
+  <disable_collisions link1="${arm_id}_link6" link2="${arm_id}_link7" reason="Adjacent"/>
+  <disable_collisions link1="${arm_id}_link6" link2="${arm_id}_link8" reason="Default"/>
+  <disable_collisions link1="${arm_id}_link7" link2="${arm_id}_link8" reason="Adjacent"/>
+
+  <!-- Group 2 of 2: the 9 new probe pairs.
+       Why they are disabled: panda_link7, panda_link8, probe_mount, probe_tip and camera_link are
+       joined by fixed joints (link 7 to link 8 to mount, and the mount to the tip and to the
+       camera). Their relative pose never changes, so a check between them can only report the
+       same touching or overlapping contact in every state, and it adds nothing. Together with
+       the existing pair panda_link7 - panda_link8 all 10 pairs among these 5 links are disabled.
+       Reason Adjacent is for pairs joined directly by a joint, Never for the rest.
+       Why no pair with panda_link0 to panda_link6 is disabled: the camera and the probe stick
+       out from the flange, so depending on the joint angles they can hit those arm links. These
+       pairs must stay checked. -->
+  <disable_collisions link1="${arm_id}_link8" link2="probe_mount" reason="Adjacent"/>
+  <disable_collisions link1="probe_mount" link2="probe_tip" reason="Adjacent"/>
+  <disable_collisions link1="probe_mount" link2="camera_link" reason="Adjacent"/>
+  <disable_collisions link1="${arm_id}_link7" link2="probe_mount" reason="Never"/>
+  <disable_collisions link1="${arm_id}_link7" link2="probe_tip" reason="Never"/>
+  <disable_collisions link1="${arm_id}_link7" link2="camera_link" reason="Never"/>
+  <disable_collisions link1="${arm_id}_link8" link2="probe_tip" reason="Never"/>
+  <disable_collisions link1="${arm_id}_link8" link2="camera_link" reason="Never"/>
+  <disable_collisions link1="probe_tip" link2="camera_link" reason="Never"/>
+</robot>

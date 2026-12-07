@@ -1,0 +1,16 @@
+# Inverse kinematics (IK) solver of the planning group panda_probe (P2-T2).
+#
+# KDL is MoveIt's default general-purpose solver. It is slow and can fail near joint limits.
+# If IK fails or is slow (for example for the Cartesian paths of P2-T4):
+#   1. First try a longer kinematics_solver_timeout.
+#   2. Then replace the solver by TRAC-IK (kinematics_solver:
+#      trac_ik_kinematics_plugin/TRAC_IKKinematicsPlugin). It needs
+#      "sudo apt install ros-humble-trac-ik-kinematics-plugin", which is Daniel's step.
+#      pick_ik is the other option.
+#
+# The launch file wraps this YAML under robot_description_kinematics, because MoveIt 2.5 reads the
+# solver from robot_description_kinematics.<group>.kinematics_solver.
+panda_probe:
+  kinematics_solver: kdl_kinematics_plugin/KDLKinematicsPlugin
+  kinematics_solver_search_resolution: 0.005  # rad, step of the redundant joint search (Franka's value)
+  kinematics_solver_timeout: 0.05  # s per IK attempt (Franka's value)

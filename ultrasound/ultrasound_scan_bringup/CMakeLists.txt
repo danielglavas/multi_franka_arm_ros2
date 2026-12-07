@@ -18,8 +18,9 @@ project(ultrasound_scan_bringup)
 
 find_package(ament_cmake REQUIRED)
 
-# Launch files end up in share/ultrasound_scan_bringup/launch.
-install(DIRECTORY launch DESTINATION share/${PROJECT_NAME})
+# Launch files, YAML configuration, SRDF xacro and RViz configuration end up in
+# share/ultrasound_scan_bringup/<folder>.
+install(DIRECTORY launch config srdf rviz DESTINATION share/${PROJECT_NAME})
 
 if(BUILD_TESTING)
   find_package(ament_lint_auto REQUIRED)
@@ -27,6 +28,8 @@ if(BUILD_TESTING)
 
   find_package(ament_cmake_pytest REQUIRED)
   ament_add_pytest_test(test_probe_sim_launch test/test_probe_sim_launch.py)
+  ament_add_pytest_test(test_probe_moveit_config test/test_probe_moveit_config.py)
+  ament_add_pytest_test(test_probe_sim_moveit_launch test/test_probe_sim_moveit_launch.py)
 endif()
 
 ament_package()

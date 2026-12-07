@@ -422,6 +422,24 @@ Found during setup on 2026-11-15 to 17. Add to this list as you go.
     `panda_gripper_sim_node`. Gripper moves from MoveIt will fail. Not needed: the probe replaces it.
   - The `class_loader` "SEVERE WARNING ... InteractiveMarkerDisplay" from RViz is harmless: MoveIt's
     RViz plugin links RViz's default plugins directly. Nothing to do on our side.
+- **`probe_sim_moveit.launch.py` (`start_probe_moveit_sim`) messages that are harmless** (P2-T2, 2026-12-07):
+  - RViz complains about `panda_link0` right after the start: MuJoCo is paused, sim time stands
+    still and no joint states arrive yet. It goes away after Space, as in Slicer (above).
+  - "Joint acceleration limits are not defined. Using the default 1 rad/s^2": MoveIt times the
+    trajectory with a cautious acceleration. A `joint_limits.yaml` can be added in P2-T4.
+  - Octomap "No 3D sensor plugin(s) defined", "Action server /recognize_objects not available"
+    and "Falling back to using the move_group node namespace": no sensor, no object recognition,
+    deprecated default. Nothing to do.
+  - Ctrl-C ends with a `move_group` segmentation fault in `~MoveItCpp` and the MuJoCo "Node needs
+    to be associated with an executor" crash: shutdown bugs in MoveIt 2.5 and upstream MuJoCo
+    (P0-T2). They do not affect a run.
+  - The MotionPlanning side panel was hidden in the first run: the RViz file copied from Franka
+    had its window layout saved with the display off. Fixed by saving the config from RViz with
+    the panel visible (File, Save Config As, into the source folder) and rebuilding. To change
+    the RViz layout later, do the same.
+  - "Arm panda current mode: joint_torque" after a controller switch: the sim hardware's mode is
+    the kind of command (torque, position, velocity), not the controller. `panda_arm_controller`
+    and `multi_mode_controller` both send torques, so it stays `joint_torque`.
 - **SlicerROS2 is a version meant for ROS 2 Jazzy and Slicer 5.8**, running here on Humble and
   Slicer 5.6.2 thanks to a local edit. A feature that fails for no visible reason may simply not work in this combination.
 - **Slicer was built with its own bzip2** although the SlicerROS2 instructions ask for the system one. It built anyway; remember this if a strange load error appears.

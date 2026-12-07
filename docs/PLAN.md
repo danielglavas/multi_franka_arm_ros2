@@ -1,6 +1,6 @@
 # PLAN: robotic ultrasound scanning with Panda, MoveIt2 and 3D Slicer
 
-Last updated: 2026-12-06 (P1-T6 done)
+Last updated: 2026-12-07 (P2-T2 done)
 Thesis deadline: **2027-05-01**. Real robot is required.
 
 This file is the **only** place where progress is tracked. The other documents explain; they do
@@ -284,10 +284,33 @@ and understood a first node.
 Goal: a list of poses can be planned and executed on the simulated robot with the probe.
 
 - [ ] **P2-T1 MoveIt2 concepts** (learn, Daniel). `STUDENT_GUIDE.md`, learning block 2.
-- [ ] **P2-T2 MoveIt2 configuration with probe** (code). SRDF with planning group ending at
+- [x] **P2-T2 MoveIt2 configuration with probe** (code). SRDF with planning group ending at
   `probe_tip`, collision pairs disabled between mount and neighbouring links, and
   `probe_sim_moveit.launch.py` derived from the repo's `sim_moveit.launch.py`.
   Done when: the SRDF test passes and a pose goal for `probe_tip` set in RViz is planned and executed in MuJoCo.
+  2026-12-07: started; brief in `docs/project/briefs/P2-T2.md`. Agreed with Daniel: all in
+  `ultrasound_scan_bringup`; group `panda_probe`; self-contained launch (`probe_sim.launch.py`
+  stays as legacy); disabled collision pairs only among link 7, link 8 and the probe links;
+  `multi_mode_controller` loaded inactive on request (`load_multi_mode_controller:=true`).
+  Two-Panda setup dropped for this project.
+  Done 2026-12-07:
+  - Build succeeds; `ultrasound_scan_bringup` 43 tests, 0 failures, 0 skipped (17 new pytest
+    cases for SRDF, YAML and launch file, the P1-T4 tests and the linters).
+  - Daniel's run (`probe_sim_moveit.launch.py load_multi_mode_controller:=true`): controllers as
+    planned (`panda_arm_controller` and both broadcasters active, `multi_mode_controller`
+    inactive). RViz shows the drag marker at `probe_tip` without an `<end_effector>` element; a
+    pose goal was planned (RRTConnect, 0.05 s) and executed ("Execution completed: SUCCEEDED"),
+    MuJoCo followed. No "start state in collision" and no "time diff" warning (sim time fixed
+    the P0-T3 problem).
+  - Switch experiment: `panda_arm_controller` → `multi_mode_controller` and back both `ok=True`;
+    with the MMC active MoveIt's Execute is refused, after switching back it works. Under a push
+    in MuJoCo both controllers looked the same to Daniel (both hold the pose with joint springs;
+    gains not compared).
+  - Found: MoveIt 2.5 reads IK from `robot_description_kinematics.<group>`; Franka's launch lacks
+    the prefix. The MotionPlanning panel was hidden by the copied RViz layout; Daniel resaved
+    `rviz/probe_moveit.rviz` from RViz. Harmless messages in `STUDENT_GUIDE.md` section 14.
+  - For P2-T4: no joint acceleration limits are set (MoveIt uses 1 rad/s²).
+  - `start_probe_moveit_sim` added to `~/start_env.sh`.
 - [ ] **P2-T3 Planning scene from a file** (code). Node that adds the table and a placeholder
   phantom as collision objects from a YAML file.
   Done when: objects appear in RViz and a plan through the table is refused.
@@ -480,3 +503,5 @@ Never cut: R0, M-B, the safety layer P8-T4, the evaluation P9-T3.
   to binary STL (RViz refused ASCII).
 - 2026-12-06: P1-T5 done; `probe_pose_publisher` publishes `/scan/probe_pose`.
 - 2026-12-06: P1-T6 done; SlicerROS2 tf lookup verified (m x 1000, no axis flip).
+- 2026-12-07: P2-T2 done; MoveIt2 plans and executes for `probe_tip` in MuJoCo
+  (`probe_sim_moveit.launch.py`, group `panda_probe`). Two-Panda setup dropped for this project.

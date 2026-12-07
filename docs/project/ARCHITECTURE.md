@@ -215,6 +215,31 @@ PhantomToBase              pose of the ground-truth phantom volume (synthetic ex
   `~/Libraries/mujoco-3.2.0` that the simulation uses. Not in `package.xml`: rosdep's key
   `python3-mujoco-pip` cannot pin the version (and installs with `sudo pip -U`, not verified).
   The test fails with the install command if the version is wrong. `python3 -I` hides the user install.
+- **MoveIt2 with the probe (P2-T2):** `ros2 launch ultrasound_scan_bringup
+  probe_sim_moveit.launch.py` (`start_probe_moveit_sim` in `~/start_env.sh`). Self-contained: it
+  does not include `probe_sim.launch.py`, which stays as it is. All files in `ultrasound_scan_bringup`.
+  - Planning group **`panda_probe`**: chain `panda_link0` → `probe_tip`, group states `ready`
+    and `extended` (`srdf/panda_probe.srdf.xacro`, reusing Franka's `group_definition.xacro`). No
+    `<end_effector>`: RViz puts the drag marker on the group's tip (checked 2026-12-07).
+  - Disabled collision pairs (`<disable_collisions>`, MoveIt skips the check between the two
+    links): Franka's 22 arm pairs plus 9 probe pairs, so all 10 pairs among `panda_link7`,
+    `panda_link8`, `probe_mount`, `probe_tip`, `camera_link` are disabled (fixed to each other).
+    Every pair between a probe link and `panda_link0` to `panda_link6` stays checked.
+  - IK: KDL (`config/probe_kinematics.yaml`). MoveIt 2.5 reads it from
+    `robot_description_kinematics.<group>`, so the launch wraps the YAML under that key.
+    Franka's `sim_moveit.launch.py` passes it without the prefix.
+  - OMPL: Franka's `ompl_planning.yaml` plus a `panda_probe` entry with `panda_arm`'s planner
+    list, built in the launch file.
+  - ros2_control (`config/probe_moveit_sim_controllers.yaml`): `joint_state_broadcaster`,
+    `franka_robot_state_broadcaster` and `panda_arm_controller` (joint trajectory controller,
+    effort) active; `multi_mode_controller` loaded inactive with
+    `load_multi_mode_controller:=true`. MoveIt executes through
+    `/panda_arm_controller/follow_joint_trajectory` (`config/probe_moveit_controllers.yaml`).
+  - Both `panda_arm_controller` and `multi_mode_controller` command the joint efforts, so only one
+    may be active. One `switch_controller` request swaps them (checked 2026-12-07); while the MMC
+    is active, MoveIt's Execute is refused ("Controller is not running").
+  - Launch arguments: `use_rviz` (default `true`), `unpause` (`false`),
+    `load_multi_mode_controller` (`false`). Every node uses sim time.
 - Launch files take the mode as an argument where possible, so the same nodes run on both.
 - Free-space motion uses MoveIt2 with a joint trajectory controller. Contact scanning uses an
   impedance controller (D7). Switching between them is a controller switch, done by the executor.

@@ -1,0 +1,274 @@
+# Copyright 2026 Daniel Glavas
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+"""
+Launch file: MuJoCo simulation of the Panda with the placeholder probe, planned with MoveIt2.
+
+SIMULATION ONLY. Nothing here can reach the real robot: only the MuJoCo hardware plugin is used.
+
+It is self-contained: it does not include probe_sim.launch.py (which stays unchanged). It starts,
+all on simulation time (use_sim_time true, MuJoCo publishes /clock):
+  - the MuJoCo server (Franka's launch file, reused unchanged) with the probe scene and our
+    ros2_control configuration probe_moveit_sim_controllers.yaml,
+  - robot_state_publisher with the probe URDF,
+  - the controller spawners: joint_state_broadcaster, franka_robot_state_broadcaster and
+    panda_arm_controller (active), and with load_multi_mode_controller:=true also
+    multi_mode_controller (inactive, so it can be switched on later by hand),
+  - move_group (MoveIt2) with the planning group panda_probe, KDL inverse kinematics, the OMPL
+    planners, and execution through /panda_arm_controller/follow_joint_trajectory,
+  - optionally RViz with the MotionPlanning display.
+
+Left out compared with franka_moveit_config/launch/sim_moveit.launch.py:
+  - the warehouse/mongodb server: nothing is stored in a database.
+  - joint_state_publisher: it only merged the gripper joint states, and there is no gripper here.
+  - the gripper controller and the gripper joint group: the Franka hand is not part of this robot.
+  - Franka's standalone impedance controllers: the multi mode controller contains them.
+
+Differences of rviz/probe_moveit.rviz from franka_moveit_config/rviz/moveit.rviz (RViz files
+cannot hold comments): the MotionPlanning display is Enabled true, and its Planning Group is
+panda_probe. Nothing else changed.
+"""
+
+import os
+
+from ament_index_python.packages import get_package_share_directory
+from launch import LaunchDescription
+from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
+from launch.conditions import IfCondition
+from launch.launch_description_sources import FrontendLaunchDescriptionSource
+from launch.substitutions import Command, FindExecutable, LaunchConfiguration
+from launch_ros.actions import Node
+from launch_ros.parameter_descriptions import ParameterValue
+import yaml
+
+# Controllers that are started and made active by a spawner.
+ACTIVE_CONTROLLERS = (
+    'joint_state_broadcaster', 'franka_robot_state_broadcaster', 'panda_arm_controller')
+
+# Planning group of the robot and the Franka group whose OMPL planner list it copies.
+PROBE_PLANNING_GROUP = 'panda_probe'
+FRANKA_PLANNING_GROUP = 'panda_arm'
+
+
+def probe_sim_moveit_file_paths() -> dict:
+    """Return the absolute paths of every file this launch file uses, by purpose."""
+    probe_description_share = get_package_share_directory('ultrasound_probe_description')
+    bringup_share = get_package_share_directory('ultrasound_scan_bringup')
+    franka_bringup_share = get_package_share_directory('franka_bringup')
+    franka_moveit_share = get_package_share_directory('franka_moveit_config')
+    return {
+        'robot_xacro': os.path.join(
+            probe_description_share, 'urdf', 'panda_probe_sim.urdf.xacro'),
+        'mujoco_scene': os.path.join(probe_description_share, 'mujoco', 'scene_probe.xml'),
+        'mujoco_server_launch': os.path.join(
+            franka_bringup_share, 'launch', 'sim', 'launch_mujoco_ros_server.launch'),
+        'srdf_xacro': os.path.join(bringup_share, 'srdf', 'panda_probe.srdf.xacro'),
+        'kinematics_config': os.path.join(bringup_share, 'config', 'probe_kinematics.yaml'),
+        'moveit_controllers_config': os.path.join(
+            bringup_share, 'config', 'probe_moveit_controllers.yaml'),
+        'sim_controllers_config': os.path.join(
+            bringup_share, 'config', 'probe_moveit_sim_controllers.yaml'),
+        'ompl_planning_config': os.path.join(franka_moveit_share, 'config', 'ompl_planning.yaml'),
+        'rviz_config': os.path.join(bringup_share, 'rviz', 'probe_moveit.rviz'),
+    }
+
+
+def load_yaml_file(file_path: str) -> dict:
+    """
+    Read a YAML file and return its contents; a missing file raises an error naming the path.
+
+    Franka's load_yaml returns None for a missing file, which hides the problem until MoveIt
+    starts without its parameters. Here the launch fails at once instead.
+    """
+    try:
+        with open(file_path, 'r', encoding='utf-8') as yaml_file:
+            contents = yaml.safe_load(yaml_file)
+    except OSError as error:
+        raise RuntimeError(f'Cannot read the YAML file {file_path}: {error}') from error
+    if not isinstance(contents, dict):
+        raise RuntimeError(f'The YAML file {file_path} does not contain a mapping at top level.')
+    return contents
+
+
+def build_ompl_planning_parameters(ompl_planning_yaml: dict) -> dict:
+    """
+    Return the OMPL pipeline parameters for move_group, with an entry for panda_probe.
+
+    The entry of the new group is built here (not in a YAML file) as a copy of the planner_configs
+    list of Franka's panda_arm group, so both groups offer the same planners.
+    """
+    if FRANKA_PLANNING_GROUP not in ompl_planning_yaml:
+        raise RuntimeError(
+            f'The OMPL planning YAML has no "{FRANKA_PLANNING_GROUP}" entry to copy the planner '
+            f'list from (keys: {sorted(ompl_planning_yaml)}).')
+    ompl_planning_yaml = dict(ompl_planning_yaml)
+    ompl_planning_yaml[PROBE_PLANNING_GROUP] = {
+        'planner_configs': list(ompl_planning_yaml[FRANKA_PLANNING_GROUP]['planner_configs'])}
+    # Same plugin, request adapters and bounds tolerance as Franka's sim_moveit.launch.py.
+    return {
+        'move_group': {
+            'planning_plugin': 'ompl_interface/OMPLPlanner',
+            'request_adapters': 'default_planner_request_adapters/AddTimeOptimalParameterization '
+                                'default_planner_request_adapters/ResolveConstraintFrames '
+                                'default_planner_request_adapters/FixWorkspaceBounds '
+                                'default_planner_request_adapters/FixStartStateBounds '
+                                'default_planner_request_adapters/FixStartStateCollision '
+                                'default_planner_request_adapters/FixStartStatePathConstraints',
+            'start_state_max_bounds_error': 0.1,
+            **ompl_planning_yaml,
+        }
+    }
+
+
+def generate_launch_description() -> LaunchDescription:
+    """Build the launch description: arguments, MuJoCo, state publisher, spawners, MoveIt, RViz."""
+    paths = probe_sim_moveit_file_paths()
+
+    # Launch arguments. MuJoCo starts paused by default, like the other sim launch files.
+    declare_use_rviz = DeclareLaunchArgument(
+        'use_rviz', default_value='true',
+        description='Start RViz with the MotionPlanning display.')
+    declare_unpause = DeclareLaunchArgument(
+        'unpause', default_value='false',
+        description='Start the MuJoCo simulation running instead of paused.')
+    declare_load_multi_mode_controller = DeclareLaunchArgument(
+        'load_multi_mode_controller', default_value='false',
+        description='Also load multi_mode_controller (inactive), for switching to impedance '
+                    'control by hand.')
+
+    # Read all YAML files now: a missing file stops the launch here with its path in the message.
+    kinematics_yaml = load_yaml_file(paths['kinematics_config'])
+    moveit_controllers_yaml = load_yaml_file(paths['moveit_controllers_config'])
+    ompl_planning_yaml = load_yaml_file(paths['ompl_planning_config'])
+    load_yaml_file(paths['sim_controllers_config'])  # only checked here, MuJoCo reads it itself
+
+    # MuJoCo server: Franka's XML launch file, reused unchanged. The plugin config makes MuJoCo
+    # load ros2_control with namespace '' and read robot_description from the node
+    # robot_state_publisher, so that node name below must not change.
+    mujoco_server = IncludeLaunchDescription(
+        FrontendLaunchDescriptionSource(paths['mujoco_server_launch']),
+        launch_arguments={
+            'use_sim_time': 'true',
+            'modelfile': paths['mujoco_scene'],
+            'verbose': 'false',
+            'ns': '',
+            'unpause': LaunchConfiguration('unpause'),
+            'mujoco_plugin_config': paths['sim_controllers_config'],
+        }.items())
+
+    # The URDF text. The xacro runs with no arguments because the defaults (no hand, joint 7 =
+    # pi/4) are right. ParameterValue(value_type=str) stops launch from parsing the text as YAML.
+    robot_description = {
+        'robot_description': ParameterValue(
+            Command([FindExecutable(name='xacro'), ' ', paths['robot_xacro']]),
+            value_type=str)}
+
+    # The SRDF text: planning group, group states and disabled collision pairs for MoveIt.
+    robot_description_semantic = {
+        'robot_description_semantic': ParameterValue(
+            Command([FindExecutable(name='xacro'), ' ', paths['srdf_xacro']]),
+            value_type=str)}
+
+    # MoveIt 2.5 reads the IK solver of a group from robot_description_kinematics.<group>.
+    robot_description_kinematics = {'robot_description_kinematics': kinematics_yaml}
+
+    ompl_planning_pipeline_config = build_ompl_planning_parameters(ompl_planning_yaml)
+
+    # Trajectory execution: MoveIt sends trajectories to the controllers listed in our YAML.
+    moveit_controllers = {
+        'moveit_simple_controller_manager': moveit_controllers_yaml,
+        'moveit_controller_manager': 'moveit_simple_controller_manager'
+                                     '/MoveItSimpleControllerManager',
+    }
+    trajectory_execution = {
+        'moveit_manage_controllers': True,
+        'trajectory_execution.allowed_execution_duration_scaling': 1.2,
+        'trajectory_execution.allowed_goal_duration_margin': 0.5,
+        'trajectory_execution.allowed_start_tolerance': 0.01,
+    }
+    planning_scene_monitor_parameters = {
+        'publish_planning_scene': True,
+        'publish_geometry_updates': True,
+        'publish_state_updates': True,
+        'publish_transforms_updates': True,
+    }
+    use_sim_time = {'use_sim_time': True}
+
+    robot_state_publisher = Node(
+        package='robot_state_publisher',
+        executable='robot_state_publisher',
+        name='robot_state_publisher',
+        output='screen',
+        parameters=[robot_description, use_sim_time])
+
+    # Spawners ask the controller manager (started inside MuJoCo) to load and activate controllers.
+    controller_spawners = [
+        Node(
+            package='controller_manager',
+            executable='spawner',
+            arguments=[controller_name, '-c', '/controller_manager'],
+            output='screen')
+        for controller_name in ACTIVE_CONTROLLERS
+    ]
+    # The multi mode controller is only loaded (--inactive): it shares the joint effort command
+    # interfaces with panda_arm_controller, so it must not be active together with it.
+    multi_mode_controller_spawner = Node(
+        package='controller_manager',
+        executable='spawner',
+        arguments=['multi_mode_controller', '-c', '/controller_manager', '--inactive'],
+        output='screen',
+        condition=IfCondition(LaunchConfiguration('load_multi_mode_controller')))
+
+    move_group = Node(
+        package='moveit_ros_move_group',
+        executable='move_group',
+        output='screen',
+        parameters=[
+            robot_description,
+            robot_description_semantic,
+            robot_description_kinematics,
+            ompl_planning_pipeline_config,
+            trajectory_execution,
+            moveit_controllers,
+            planning_scene_monitor_parameters,
+            use_sim_time,
+        ])
+
+    # RViz needs the same description, semantic, kinematics and OMPL parameters as move_group.
+    rviz = Node(
+        package='rviz2',
+        executable='rviz2',
+        name='rviz2',
+        output='log',
+        arguments=['-d', paths['rviz_config']],
+        parameters=[
+            robot_description,
+            robot_description_semantic,
+            robot_description_kinematics,
+            ompl_planning_pipeline_config,
+            use_sim_time,
+        ],
+        condition=IfCondition(LaunchConfiguration('use_rviz')))
+
+    return LaunchDescription([
+        declare_use_rviz,
+        declare_unpause,
+        declare_load_multi_mode_controller,
+        mujoco_server,
+        robot_state_publisher,
+        *controller_spawners,
+        multi_mode_controller_spawner,
+        move_group,
+        rviz,
+    ])
