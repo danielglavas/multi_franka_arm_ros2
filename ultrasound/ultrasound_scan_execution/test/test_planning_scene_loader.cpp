@@ -197,7 +197,10 @@ TEST(PlanningSceneLoader, ProjectSceneFileHasTableTopAndPhantomBottomAtZero)
     phantom.primitive_poses[0].position.z - phantom.primitives[0].dimensions[2] / 2.0;
   EXPECT_NEAR(phantom_bottom_z, 0.0, 1e-9);
 
-  EXPECT_EQ(objects[0].allowed_contact_links, std::vector<std::string>{"panda_link0"});
+  // Both base links reach below the table top in MoveIt's collision shapes (see the YAML file).
+  EXPECT_EQ(
+    objects[0].allowed_contact_links,
+    (std::vector<std::string>{"panda_link0", "panda_link1"}));
 }
 
 // Test 4: every kind of bad input throws std::runtime_error and the message names the problem.

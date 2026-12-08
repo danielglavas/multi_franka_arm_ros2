@@ -8,10 +8,15 @@
 # The table values are PLACEHOLDERS until LAB_CHECKLIST.md has the measured table (size and
 # height relative to the robot base). The phantom size is the CIRS 057A (26 x 19 x 12.5 cm).
 #
-# Why the table lists panda_link0: the lowest point of panda_link0's collision geometry (the
-# probe URDF's cylinder and spheres) is z = -0.03 m, 3 cm below the surface the robot stands on
-# (z = 0). A table with its top at z = 0 therefore overlaps panda_link0 in every robot state,
-# so this contact is put into MoveIt's allowed collision matrix (allowed_contact_links).
+# Why the table lists panda_link0 and panda_link1: MoveIt checks collisions with the coarse
+# cylinders and spheres of the URDF, and both links reach below the surface the robot stands on
+# (z = 0). panda_link0 reaches down to z = -0.03 m; panda_link1 has a sphere of radius 0.09 m
+# centred on the base (z = 0), so it reaches z = -0.09 m. A table with its top at z = 0
+# therefore overlaps both links in every robot state, so these contacts are put into MoveIt's
+# allowed collision matrix (allowed_contact_links).
+# This hides no real collision: panda_link0 never moves, and all of panda_link1's collision
+# shapes lie on the vertical joint 1 axis, so turning joint 1 only spins them in place.
+# panda_link2 and all links after it stay checked against the table.
 frame_id: panda_link0
 collision_objects:
   - id: table
@@ -21,7 +26,7 @@ collision_objects:
     size_m: [1.2, 1.2, 0.75]
     position_m: [0.3, 0.0, -0.375]     # box centre; top face at z = 0 (robot base surface)
     orientation_xyzw: [0.0, 0.0, 0.0, 1.0]
-    allowed_contact_links: [panda_link0]
+    allowed_contact_links: [panda_link0, panda_link1]
   - id: phantom
     shape: box
     # CIRS 057A abdomen phantom, 26 x 19 x 12.5 cm; long side along y. Position is a first guess.

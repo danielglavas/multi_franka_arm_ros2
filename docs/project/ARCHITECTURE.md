@@ -244,9 +244,11 @@ PhantomToBase              pose of the ground-truth phantom volume (synthetic ex
     allowed collision matrix (`/get_planning_scene`), adds the allowed contact pairs, sends one
     scene diff (`/apply_planning_scene`) and exits; the objects stay in move_group. The launch
     argument `load_planning_scene` (default `true`) switches it off. The table lists
-    `panda_link0` under `allowed_contact_links`: the lowest point of `panda_link0`'s collision
-    geometry is z = -0.03 m, below the surface the robot stands on (z = 0), so a table with its
-    top at z = 0 would collide with it in every state.
+    `panda_link0` and `panda_link1` under `allowed_contact_links`: their collision geometry
+    reaches below the surface the robot stands on (z = 0), down to z = -0.03 m and z = -0.09 m
+    (a sphere of `panda_link1` centred on the base), so a table with its top at z = 0 would
+    collide with them in every state. No real collision is hidden: `panda_link0` never moves and
+    `panda_link1`'s shapes lie on the vertical joint 1 axis. Found in Daniel's run 2026-12-08.
   - Launch arguments: `use_rviz` (default `true`), `unpause` (`false`),
     `load_multi_mode_controller` (`false`), `load_planning_scene` (`true`). Every node uses sim
     time.

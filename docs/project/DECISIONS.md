@@ -63,7 +63,8 @@ as the real robot. Fallback for planning-only work if MuJoCo tracking is trouble
 ## D4 Languages (decided 2026-11-23: Python for planning nodes and Slicer; C++ for the MoveIt2 executor and controllers)
 
 Daniel confirmed the proposal on 2026-11-23, while P0-T7 was being prepared. The language of
-`planning_scene_publisher` (P2-T3) is still left to its brief.
+`planning_scene_publisher` (P2-T3) was left to its brief; Daniel chose C++ on 2026-12-07, so the
+MoveIt dependencies and CMake set up there are reused by the P2-T4 executor.
 
 - Python is quicker to learn and test, and the planning maths is not time-critical.
 - MoveIt2 on Humble has no official Python API (`moveit_py` came later), so the executor uses the

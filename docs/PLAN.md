@@ -1,6 +1,6 @@
 # PLAN: robotic ultrasound scanning with Panda, MoveIt2 and 3D Slicer
 
-Last updated: 2026-12-07 (P2-T2 done)
+Last updated: 2026-12-08 (P2-T3 done)
 Thesis deadline: **2027-05-01**. Real robot is required.
 
 This file is the **only** place where progress is tracked. The other documents explain; they do
@@ -311,7 +311,7 @@ Goal: a list of poses can be planned and executed on the simulated robot with th
     `rviz/probe_moveit.rviz` from RViz. Harmless messages in `STUDENT_GUIDE.md` section 14.
   - For P2-T4: no joint acceleration limits are set (MoveIt uses 1 rad/s²).
   - `start_probe_moveit_sim` added to `~/start_env.sh`.
-- [~] **P2-T3 Planning scene from a file** (code). Node that adds the table and a placeholder
+- [x] **P2-T3 Planning scene from a file** (code). Node that adds the table and a placeholder
   phantom as collision objects from a YAML file.
   Done when: objects appear in RViz and a plan through the table is refused.
   2026-12-07: started; brief in `docs/project/briefs/P2-T3.md`. Agreed with Daniel: C++ node
@@ -319,6 +319,22 @@ Goal: a list of poses can be planned and executed on the simulated robot with th
   D4), boxes only, one-shot via `/get_planning_scene` + `/apply_planning_scene`. Found:
   `panda_link0`'s collision spheres reach 3 cm below the base, so the table gets an allowed
   contact with `panda_link0` in the ACM.
+  Done 2026-12-08:
+  - Build succeeds; `ultrasound_scan_execution` 69 tests (25 new loader gtests),
+    `ultrasound_scan_bringup` 45 tests (2 new launch tests), 0 failures, 0 skipped.
+  - Daniel's first run: every plan failed with "Start state appears to be in collision", table vs
+    `panda_link1`. Its collision sphere (r 0.09 m) is centred on the base and reaches z = -0.09 m;
+    the brief had checked only `panda_link0`. Fix: the table also allows `panda_link1` (safe:
+    its shapes lie on the vertical joint 1 axis). Brief, YAML comment and ARCHITECTURE.md updated.
+  - Daniel's run after the fix (`start_probe_moveit_sim`): node logs both objects and exits 0;
+    RViz Scene Objects shows one `table`, one `phantom`; `ready` and `extended` plan and execute;
+    tip inside the table refused (`camera_link` vs `table`), tip inside the phantom refused
+    (`probe_tip` vs `phantom`); a goal above the phantom plans and executes. Second run of the
+    node by hand: exit 0, still one table and one phantom (ADD replaces). Both services listed.
+    `load_planning_scene:=false` starts without objects and plans as before.
+  - The objects exist only in MoveIt, not in MuJoCo. Table values are placeholders until
+    LAB_CHECKLIST.md has the table.
+  - Not from this task: move_group, RViz and MuJoCo crash on Ctrl+C (also without the scene).
 - [ ] **P2-T4 Scan path executor** (code). C++ node using `MoveGroupInterface`: receives a
   `PoseArray`, plans the approach, computes a Cartesian path through the poses, and executes
   **only** when its `execute` service is called. Refuses when the achieved path fraction is below a threshold.
@@ -513,3 +529,5 @@ Never cut: R0, M-B, the safety layer P8-T4, the evaluation P9-T3.
 - 2026-12-06: P1-T6 done; SlicerROS2 tf lookup verified (m x 1000, no axis flip).
 - 2026-12-07: P2-T2 done; MoveIt2 plans and executes for `probe_tip` in MuJoCo
   (`probe_sim_moveit.launch.py`, group `panda_probe`). Two-Panda setup dropped for this project.
+- 2026-12-08: P2-T3 done; table and phantom in MoveIt's planning scene from
+  `config/planning_scene.yaml` (C++ node `planning_scene_publisher`, D4 language settled).
