@@ -12,3 +12,8 @@ build/*
 install/*
 .claude/settings.local.json
 
+# Rosbag files never go into git (they can hold recordings of people and lab data).
+# Bags are stored outside the repo, in ~/ros2_ws_3/recordings/.
+*.db3
+*.mcap
+

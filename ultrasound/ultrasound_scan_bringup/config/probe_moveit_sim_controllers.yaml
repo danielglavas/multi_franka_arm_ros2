@@ -50,6 +50,9 @@ franka_robot_state_broadcaster:
 
 panda_arm_controller:
   ros__parameters:
+    # Rate in Hz of ~/controller_state, the topic that P2-T5 (ultrasound_scan_analysis) records.
+    # The default is 50 Hz.
+    state_publish_rate: 100.0
     command_interfaces:
       - effort
     state_interfaces:
