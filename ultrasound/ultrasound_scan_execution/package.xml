@@ -1,6 +1,6 @@
 <?xml version="1.0"?>
 <?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
-<!-- Package manifest of ultrasound_scan_execution: scan path executor (helper functions and the planning scene publisher node). -->
+<!-- Package manifest of ultrasound_scan_execution: scan path executor node, planning scene publisher node and their helper library. -->
 <package format="3">
   <name>ultrasound_scan_execution</name>
   <version>0.0.0</version>
@@ -13,6 +13,10 @@
   <depend>rclcpp</depend>
   <depend>moveit_msgs</depend>
   <depend>moveit_core</depend>
+  <depend>moveit_ros_planning_interface</depend>
+  <depend>std_srvs</depend>
+  <depend>geometry_msgs</depend>
+  <depend>trajectory_msgs</depend>
   <depend>yaml_cpp_vendor</depend>
 
   <test_depend>ament_lint_auto</test_depend>

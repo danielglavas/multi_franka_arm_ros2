@@ -13,8 +13,8 @@
 # limitations under the License.
 
 # Build file of ultrasound_scan_execution: one helper library (path fraction check, planning scene
-# loader), the planning_scene_publisher node, their gtests, and the linters (with cppcheck
-# switched on for this package only).
+# loader, scan path checks, scan plan gate), the planning_scene_publisher and scan_path_executor
+# nodes, their gtests, and the linters (with cppcheck switched on for this package only).
 cmake_minimum_required(VERSION 3.8)
 project(ultrasound_scan_execution)
 
@@ -31,22 +31,36 @@ find_package(ament_cmake REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(moveit_msgs REQUIRED)
 find_package(moveit_core REQUIRED)
+find_package(moveit_ros_planning_interface REQUIRED)
+find_package(std_srvs REQUIRED)
+find_package(geometry_msgs REQUIRED)
+find_package(trajectory_msgs REQUIRED)
 find_package(yaml_cpp_vendor REQUIRED)
 find_package(yaml-cpp REQUIRED)
 
 add_library(ultrasound_scan_execution_helpers
   src/path_fraction_check.cpp
-  src/planning_scene_loader.cpp)
+  src/planning_scene_loader.cpp
+  src/scan_path_checks.cpp
+  src/scan_plan_gate.cpp)
 target_include_directories(ultrasound_scan_execution_helpers PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
   $<INSTALL_INTERFACE:include>)
-ament_target_dependencies(ultrasound_scan_execution_helpers PUBLIC moveit_msgs moveit_core)
+ament_target_dependencies(ultrasound_scan_execution_helpers PUBLIC
+  moveit_msgs moveit_core geometry_msgs trajectory_msgs)
 target_link_libraries(ultrasound_scan_execution_helpers PUBLIC yaml-cpp)
 
 # Node that adds the table and phantom from a YAML file to move_group's planning scene.
 add_executable(planning_scene_publisher src/planning_scene_publisher.cpp)
 target_link_libraries(planning_scene_publisher ultrasound_scan_execution_helpers)
 ament_target_dependencies(planning_scene_publisher rclcpp moveit_msgs)
+
+# Node that plans a scan path through probe_tip poses and moves the robot only on /scan/execute.
+add_executable(scan_path_executor src/scan_path_executor.cpp)
+target_link_libraries(scan_path_executor ultrasound_scan_execution_helpers)
+ament_target_dependencies(scan_path_executor
+  rclcpp moveit_ros_planning_interface moveit_core moveit_msgs std_srvs geometry_msgs
+  trajectory_msgs)
 
 install(DIRECTORY include/ DESTINATION include)
 install(
@@ -56,11 +70,12 @@ install(
   LIBRARY DESTINATION lib
   RUNTIME DESTINATION bin)
 
-install(TARGETS planning_scene_publisher DESTINATION lib/${PROJECT_NAME})
+install(TARGETS planning_scene_publisher scan_path_executor DESTINATION lib/${PROJECT_NAME})
 
 ament_export_targets(export_ultrasound_scan_execution_helpers HAS_LIBRARY_TARGET)
 ament_export_include_directories(include)
-ament_export_dependencies(rclcpp moveit_msgs moveit_core yaml_cpp_vendor yaml-cpp)
+ament_export_dependencies(
+  rclcpp moveit_msgs moveit_core geometry_msgs trajectory_msgs yaml_cpp_vendor yaml-cpp)
 
 if(BUILD_TESTING)
   find_package(ament_lint_auto REQUIRED)
@@ -78,6 +93,12 @@ if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
   ament_add_gtest(test_path_fraction_check test/test_path_fraction_check.cpp)
   target_link_libraries(test_path_fraction_check ultrasound_scan_execution_helpers)
+
+  # Pure helper functions and the plan/execute state rules: no ROS node in these tests.
+  ament_add_gtest(test_scan_path_checks test/test_scan_path_checks.cpp)
+  target_link_libraries(test_scan_path_checks ultrasound_scan_execution_helpers)
+  ament_add_gtest(test_scan_plan_gate test/test_scan_plan_gate.cpp)
+  target_link_libraries(test_scan_plan_gate ultrasound_scan_execution_helpers)
 
   # The test reads planning_scene.yaml straight from the bringup package's source folder. The
   # installed share directory would need a test dependency on ultrasound_scan_bringup, which

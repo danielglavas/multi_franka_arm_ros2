@@ -28,6 +28,7 @@ from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
 from launch.conditions import IfCondition
 from launch.substitutions import TextSubstitution
 from launch_ros.actions import Node
+from launch_ros.descriptions import ParameterFile
 import pytest
 import yaml
 
@@ -71,9 +72,28 @@ def flatten_node_parameters(node) -> dict:
     """
     flat = {}
     for parameter_dict in node._Node__parameters:
+        if not isinstance(parameter_dict, dict):
+            continue  # a ParameterFile (a YAML file path), see node_parameter_file_paths
         for name_parts, value in parameter_dict.items():
             flat[''.join(part.text for part in name_parts)] = substitutions_to_python(value)
     return flat
+
+
+def node_parameter_file_paths(node) -> list:
+    """
+    Return the paths of the YAML parameter files given to a Node, as strings.
+
+    launch_ros turns a plain path in the parameters list into a ParameterFile object, which is
+    kept apart from the parameter dictionaries that flatten_node_parameters reads.
+    """
+    paths = []
+    for entry in node._Node__parameters:
+        if isinstance(entry, ParameterFile):
+            param_file = entry.param_file
+            if isinstance(param_file, (list, tuple)):
+                param_file = ''.join(part.text for part in param_file)
+            paths.append(str(param_file))
+    return paths
 
 
 def find_nodes(description, package, executable):
@@ -101,22 +121,24 @@ def test_file_paths_exist(launch_module):
     assert set(paths) == {
         'robot_xacro', 'mujoco_scene', 'mujoco_server_launch', 'srdf_xacro', 'kinematics_config',
         'moveit_controllers_config', 'sim_controllers_config', 'ompl_planning_config',
-        'rviz_config', 'planning_scene_config'}
+        'rviz_config', 'planning_scene_config', 'scan_executor_config'}
     for key, path in paths.items():
         assert Path(path).is_file(), f'{key}: {path} is not a file'
 
 
 def test_launch_arguments_and_defaults(description):
-    """The four launch arguments exist with their default values; one MuJoCo include exists."""
+    """The five launch arguments exist with their default values; one MuJoCo include exists."""
     assert isinstance(description, LaunchDescription)
     arguments = {entity.name: entity for entity in description.entities
                  if isinstance(entity, DeclareLaunchArgument)}
     assert set(arguments) == {
-        'use_rviz', 'unpause', 'load_multi_mode_controller', 'load_planning_scene'}
+        'use_rviz', 'unpause', 'load_multi_mode_controller', 'load_planning_scene',
+        'start_scan_executor'}
     defaults = {name: argument.default_value[0].perform(None)
                 for name, argument in arguments.items()}
     assert defaults == {'use_rviz': 'true', 'unpause': 'false',
-                        'load_multi_mode_controller': 'false', 'load_planning_scene': 'true'}
+                        'load_multi_mode_controller': 'false', 'load_planning_scene': 'true',
+                        'start_scan_executor': 'true'}
     includes = [e for e in description.entities if isinstance(e, IncludeLaunchDescription)]
     assert len(includes) == 1
 
@@ -205,6 +227,39 @@ def test_planning_scene_publisher_node(description):
     scene_file = Path(parameters['scene_file'])
     assert scene_file.is_file(), f'scene_file {scene_file} does not exist'
     assert scene_file.as_posix().endswith('config/planning_scene.yaml')
+
+
+def test_start_scan_executor_argument_defaults_to_true(description):
+    """The launch argument start_scan_executor is declared and its default is true."""
+    arguments = {entity.name: entity for entity in description.entities
+                 if isinstance(entity, DeclareLaunchArgument)}
+    assert 'start_scan_executor' in arguments
+    assert arguments['start_scan_executor'].default_value[0].perform(None) == 'true'
+
+
+def test_scan_path_executor_node(description, launch_module):
+    """One scan_path_executor node: conditional, sim time, MoveIt parameters, its YAML file."""
+    executors = find_nodes(description, 'ultrasound_scan_execution', 'scan_path_executor')
+    assert len(executors) == 1
+    executor = executors[0]
+    assert executor._Node__node_name == 'scan_path_executor'
+    assert isinstance(executor.condition, IfCondition)
+    # The condition must follow the launch argument start_scan_executor.
+    for argument_value, expected in (('true', True), ('false', False)):
+        context = LaunchContext()
+        context.launch_configurations['start_scan_executor'] = argument_value
+        assert executor.condition.evaluate(context) is expected
+    parameters = flatten_node_parameters(executor)
+    assert parameters['use_sim_time'] is True
+    # MoveGroupInterface inside the node reads these three from the node's own parameters.
+    assert 'robot_description' in parameters
+    assert 'robot_description_semantic' in parameters
+    assert parameters['robot_description_kinematics.panda_probe.kinematics_solver']
+    # The parameter file is the installed config/scan_path_executor.yaml and it exists.
+    expected_path = launch_module.probe_sim_moveit_file_paths()['scan_executor_config']
+    assert node_parameter_file_paths(executor) == [expected_path]
+    assert Path(expected_path).is_file()
+    assert Path(expected_path).as_posix().endswith('config/scan_path_executor.yaml')
 
 
 def test_rviz_config_motion_planning_display(launch_module):

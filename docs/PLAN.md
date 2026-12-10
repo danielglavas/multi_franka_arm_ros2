@@ -1,6 +1,6 @@
 # PLAN: robotic ultrasound scanning with Panda, MoveIt2 and 3D Slicer
 
-Last updated: 2026-12-08 (P2-T3 done)
+Last updated: 2026-12-10 (P2-T4 done)
 Thesis deadline: **2027-05-01**. Real robot is required.
 
 This file is the **only** place where progress is tracked. The other documents explain; they do
@@ -335,14 +335,59 @@ Goal: a list of poses can be planned and executed on the simulated robot with th
   - The objects exist only in MoveIt, not in MuJoCo. Table values are placeholders until
     LAB_CHECKLIST.md has the table.
   - Not from this task: move_group, RViz and MuJoCo crash on Ctrl+C (also without the scene).
-- [ ] **P2-T4 Scan path executor** (code). C++ node using `MoveGroupInterface`: receives a
+- [x] **P2-T4 Scan path executor** (code). C++ node using `MoveGroupInterface`: receives a
   `PoseArray`, plans the approach, computes a Cartesian path through the poses, and executes
   **only** when its `execute` service is called. Refuses when the achieved path fraction is below a threshold.
   Done when: a hand-written list of five poses is executed in simulation; a path with an
   unreachable pose is refused with a clear message.
+  2026-12-08: started; brief in `docs/project/briefs/P2-T4.md`. Agreed with Daniel: planning on
+  `/scan/plan` (not on receipt); `minimum_path_fraction` 1.0; speed through MoveGroupInterface's
+  scaling factors (0.1), which MoveIt 2.5.10 also sends with Cartesian paths (PR #1968, checked
+  in the installed changelogs); plus a joint velocity guard that refuses a plan faster than the
+  scaling allows (protects against MoveIt older than 2.5.10); the refusal names the first
+  unreached pose (floor with a 1e-9 tolerance against rounding).
+  Done 2026-12-10:
+  - Build succeeds; `ultrasound_scan_execution` 138 tests, `ultrasound_scan_bringup` 55 tests,
+    0 failures, 0 skipped (new gtests for the pure checks and the plan/execute gate, pytest for
+    the pose files and the launch file).
+  - Daniel's first run (2026-12-08): five poses planned (fraction 1.0) and executed; the
+    unreachable list refused with "pose 2 of 5 (1.200, 0.000, 0.200) not reached" (35.1 %);
+    execute without a plan refused; abort stopped the approach. Found: approaches differed every
+    time (8.2 to 16.4 s; different start states, 7-joint redundancy, random RRTConnect), one
+    `INVALID_MOTION_PLAN` (TOTG corner rounding, `path_tolerance` 0.1, probably cut into the
+    phantom; replanning worked), and a second `/scan/execute` queued instead of being refused.
+  - Addendum A: abort checked before and after each part (a gap of milliseconds remains with
+    `MoveGroupInterface::execute()`; P8 replaces it by an own action client); planning state in
+    the gate. Addendum B: `/scan/execute` in a reentrant callback group; the motion is three parts
+    (joint target `ready`, then IK of pose 0 seeded from `ready`, then the Cartesian path).
+  - Daniel's run after B (2026-12-10): first plan from the start pose skips "move to ready" (the
+    start pose is `ready`); six plans all gave approach 3.9 s, Cartesian path 1.8 s, IK solution
+    0.808 rad from `ready`; Daniel saw the same arm configuration at pose 0 every time. Execute
+    during a motion refused at once; aborts during the approach and the Cartesian path named the
+    right part, and the next plan's move to `ready` started where the arm stopped (2.5 s, 0.8 s).
+    Abort during "move to ready" itself was not hit (same code path).
+  - `ros2 service call` takes about 2.7 s (2.2 s CPU starting the tool) and 5.4 to 5.6 s when
+    it first waits for service discovery, seen only during motions; the node answers in
+    milliseconds. A software stop for P8 must be an already running client.
+  - For P2-T5: Cartesian path of the test line 1.8 s at velocity scaling 0.1.
 - [ ] **P2-T5 Tracking error measurement** (code). Script that records commanded and actual
   `probe_tip` positions during a run and reports RMS and maximum error.
   Done when: the number is produced for the P2-T4 run and written into the thesis notes.
+- [ ] **P2-T5.5 Pilz planner and comparison** (code + config). Added 2026-12-10 at Daniel's
+  request, after P2-T4's sim run showed that RRTConnect (OMPL) plans a different arm motion each
+  time. Pilz (`pilz_industrial_motion_planner`) plans deterministically: PTP (point-to-point in
+  joint space) for the moves to `ready` and to pose 0, LIN (straight line) for the scan path.
+  Comes after P2-T5 so its tracking error script can compare both.
+  - Needs `sudo apt install ros-humble-pilz-industrial-motion-planner` (2.5.10 available on
+    2026-12-10, not installed; on the lab PC too, P2-T6).
+  - Pilz needs joint acceleration limits and Cartesian limits, which are not set yet (P2-T2: MoveIt
+    falls back to 1 rad/s²) **(verify which files Pilz reads in 2.5.10)**.
+  - `scan_path_executor` gets a parameter to choose the planner per part; OMPL stays the default
+    until the comparison is done.
+  Done when: the same reachable pose list is planned and executed 5 times with each planner from
+  different start states, and for each planner the thesis notes have: tracking error (P2-T5),
+  durations of the parts, and the joint configuration reached at pose 0 (spread over the runs).
+  Daniel then decides which planner is the default.
 - [ ] **P2-T6 Workspace on the lab PC** (config, Daniel). The robot is controlled by a separate
   Ubuntu lab PC, not this laptop. Record its Ubuntu and ROS version and kernel (realtime or not),
   then install and build this workspace there (libfranka 0.9.2, MuJoCo 3.2.0, Eigen 3.3.9 as on
@@ -470,6 +515,14 @@ Outline. The simulation part (T1 to T4) needs no lab and may start earlier if Ph
 
 - [ ] **P8-T1 Decide the control strategy** (decision D7), after reading the repo's impedance controllers.
 - [ ] **P8-T2 Contact scan executor in simulation** (code): switch controllers, stream the target pose along the path, log the force estimate.
+  Note (2026-12-08, from the P2-T4 discussion): before writing this brief, decide whether to use
+  MoveIt Task Constructor (MTC). A contact scan is a multi-stage task (approach, touch down, scan
+  under impedance, lift off), which MTC models as stages planned together; it would also replace
+  P2-T4's two separate `execute()` calls and their abort gap. MTC is not installed
+  (`sudo apt install ros-humble-moveit-task-constructor-core`, 0.1.3 available; needed on the lab
+  PC too). It does not replace the plan/execute gate, speed guard or abort. Alternatives: keep
+  `MoveGroupInterface` plus our own `ExecuteTrajectory` action client (planned for P8 anyway), or
+  the Pilz planner (also not installed).
 - [ ] **P8-T3 Tuning in simulation** (code/config): stiffness and offset against resulting force; force plot.
 - [ ] **P8-T4 Safety layer** (code): force limit, speed limit, workspace bounds, watchdog, each proven by a deliberate fault in simulation.
 - [ ] **P8-T5 Real robot on a rigid dummy, then the phantom** (lab): low stiffness first; force checked against a scale.
@@ -531,3 +584,7 @@ Never cut: R0, M-B, the safety layer P8-T4, the evaluation P9-T3.
   (`probe_sim_moveit.launch.py`, group `panda_probe`). Two-Panda setup dropped for this project.
 - 2026-12-08: P2-T3 done; table and phantom in MoveIt's planning scene from
   `config/planning_scene.yaml` (C++ node `planning_scene_publisher`, D4 language settled).
+- 2026-12-10: P2-T4 done; `scan_path_executor` plans on `/scan/plan` (ready, IK-seeded approach,
+  Cartesian path) and moves only on `/scan/execute`.
+- 2026-12-10: Added P2-T5.5 (Pilz planner, compared with OMPL using P2-T5's measurement) at
+  Daniel's request, after the P2-T4 run showed different arm motions for the same poses.

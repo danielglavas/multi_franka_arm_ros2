@@ -1,0 +1,22 @@
+# Test pose list for the scan path executor: a 20 cm line along y, all poses reachable.
+# Send it (Daniel runs this, with the simulation up):
+#   ros2 topic pub --once /scan/path_poses geometry_msgs/msg/PoseArray "$(cat <this file>)"
+#
+# Frame panda_link0, metres, quaternions x y z w. Every pose has the orientation x 0.7071068,
+# y 0.7071068, z 0, w 0: the probe_tip z axis points down (the start-pose orientation of P1-T5).
+# The phantom top is at z = 0.125 m (planning_scene.yaml); the line at z = 0.20 m is 7.5 cm above
+# it. Five poses at x = 0.5, y = -0.10 ... 0.10 in 5 cm steps. Pose 0 is the approach target, the
+# rest is the straight-line path.
+header:
+  frame_id: panda_link0
+poses:
+  - position: {x: 0.5, y: -0.10, z: 0.20}
+    orientation: {x: 0.7071068, y: 0.7071068, z: 0.0, w: 0.0}
+  - position: {x: 0.5, y: -0.05, z: 0.20}
+    orientation: {x: 0.7071068, y: 0.7071068, z: 0.0, w: 0.0}
+  - position: {x: 0.5, y: 0.00, z: 0.20}
+    orientation: {x: 0.7071068, y: 0.7071068, z: 0.0, w: 0.0}
+  - position: {x: 0.5, y: 0.05, z: 0.20}
+    orientation: {x: 0.7071068, y: 0.7071068, z: 0.0, w: 0.0}
+  - position: {x: 0.5, y: 0.10, z: 0.20}
+    orientation: {x: 0.7071068, y: 0.7071068, z: 0.0, w: 0.0}

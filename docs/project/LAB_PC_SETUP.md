@@ -369,6 +369,11 @@ the rest arrive. On the laptop, apt's history shows one `apt-get install -y` per
 on 2026-05-21, which is how rosdep installs; that is where MoveIt2 2.5.x came from. No
 `package.xml` asks for libfranka, so rosdep will **not** install `ros-humble-libfranka`.
 
+Check the MoveIt2 version afterwards: `apt policy ros-humble-moveit-ros-move-group` must show
+**2.5.10 or newer**. Older versions run Cartesian paths at full joint speed, ignoring the
+scaling factors (MoveIt PR #1968, in 2.5.10). `scan_path_executor` (P2-T4) refuses such a
+plan, but on an older MoveIt it would then refuse every Cartesian path.
+
 ### F.3 Build
 
 In a **fresh** terminal (the overlay must not be sourced from an earlier build; `start_env.sh`

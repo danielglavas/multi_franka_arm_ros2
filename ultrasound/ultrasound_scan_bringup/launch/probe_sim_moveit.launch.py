@@ -30,6 +30,9 @@ all on simulation time (use_sim_time true, MuJoCo publishes /clock):
   - planning_scene_publisher (one-shot, with load_planning_scene:=true, the default): adds the
     table and phantom from config/planning_scene.yaml to move_group's planning scene, then exits.
     It only changes the planning scene and never moves the robot,
+  - scan_path_executor (with start_scan_executor:=true, the default): plans a path through the
+    probe_tip poses on /scan/path_poses when /scan/plan is called, and moves the robot only when
+    /scan/execute is called. Parameters come from config/scan_path_executor.yaml,
   - optionally RViz with the MotionPlanning display.
 
 Left out compared with franka_moveit_config/launch/sim_moveit.launch.py:
@@ -85,6 +88,7 @@ def probe_sim_moveit_file_paths() -> dict:
         'ompl_planning_config': os.path.join(franka_moveit_share, 'config', 'ompl_planning.yaml'),
         'rviz_config': os.path.join(bringup_share, 'rviz', 'probe_moveit.rviz'),
         'planning_scene_config': os.path.join(bringup_share, 'config', 'planning_scene.yaml'),
+        'scan_executor_config': os.path.join(bringup_share, 'config', 'scan_path_executor.yaml'),
     }
 
 
@@ -154,6 +158,10 @@ def generate_launch_description() -> LaunchDescription:
         'load_multi_mode_controller', default_value='false',
         description='Also load multi_mode_controller (inactive), for switching to impedance '
                     'control by hand.')
+    declare_start_scan_executor = DeclareLaunchArgument(
+        'start_scan_executor', default_value='true',
+        description='Start the scan_path_executor node. It moves nothing until /scan/execute '
+                    'is called.')
 
     # Read all YAML files now: a missing file stops the launch here with its path in the message.
     kinematics_yaml = load_yaml_file(paths['kinematics_config'])
@@ -161,6 +169,7 @@ def generate_launch_description() -> LaunchDescription:
     ompl_planning_yaml = load_yaml_file(paths['ompl_planning_config'])
     load_yaml_file(paths['sim_controllers_config'])  # only checked here, MuJoCo reads it itself
     load_yaml_file(paths['planning_scene_config'])  # only checked here, the node reads it itself
+    load_yaml_file(paths['scan_executor_config'])  # only checked here, the node reads it itself
 
     # MuJoCo server: Franka's XML launch file, reused unchanged. The plugin config makes MuJoCo
     # load ros2_control with namespace '' and read robot_description from the node
@@ -263,6 +272,23 @@ def generate_launch_description() -> LaunchDescription:
         parameters=[{'scene_file': paths['planning_scene_config']}, use_sim_time],
         condition=IfCondition(LaunchConfiguration('load_planning_scene')))
 
+    # Scan path executor: MoveGroupInterface inside the node reads the robot description, the SRDF
+    # and the kinematics from the node's own parameters, so it gets the same three as move_group.
+    # The node plans only when /scan/plan is called and moves the robot only on /scan/execute.
+    scan_path_executor = Node(
+        package='ultrasound_scan_execution',
+        executable='scan_path_executor',
+        name='scan_path_executor',
+        output='screen',
+        parameters=[
+            robot_description,
+            robot_description_semantic,
+            robot_description_kinematics,
+            paths['scan_executor_config'],
+            use_sim_time,
+        ],
+        condition=IfCondition(LaunchConfiguration('start_scan_executor')))
+
     # RViz needs the same description, semantic, kinematics and OMPL parameters as move_group.
     rviz = Node(
         package='rviz2',
@@ -284,11 +310,13 @@ def generate_launch_description() -> LaunchDescription:
         declare_unpause,
         declare_load_planning_scene,
         declare_load_multi_mode_controller,
+        declare_start_scan_executor,
         mujoco_server,
         robot_state_publisher,
         *controller_spawners,
         multi_mode_controller_spawner,
         move_group,
         planning_scene_publisher,
+        scan_path_executor,
         rviz,
     ])

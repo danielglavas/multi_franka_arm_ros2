@@ -1,0 +1,20 @@
+# Parameters of the node scan_path_executor (ultrasound_scan_execution), loaded by
+# probe_sim_moveit.launch.py. The values repeat the defaults declared in the node; the pytest
+# test_scan_path_files.py checks that both places agree, so change both together.
+#
+# Units are in the comments. use_sim_time is set by the launch file, not here.
+scan_path_executor:
+  ros__parameters:
+    planning_group: panda_probe          # MoveIt planning group; its tip must be probe_tip
+    pose_frame: panda_link0              # the only accepted header.frame_id of /scan/path_poses
+    minimum_path_fraction: 1.0           # unitless, [0, 1]; a Cartesian path reaching less is refused
+    cartesian_step_m: 0.005              # m, max probe_tip step between Cartesian path points, > 0
+    jump_threshold: 5.0                  # relative joint jump factor, >= 0 (0 switches the check off)
+    max_velocity_scaling: 0.1            # (0, 1], fraction of each joint's URDF velocity limit
+    max_acceleration_scaling: 0.1        # (0, 1], fraction of the acceleration limit
+    velocity_guard_margin: 0.05          # >= 0, relative tolerance of the velocity guard (0.05 = 5 %)
+    planning_time_s: 5.0                 # s, > 0, OMPL time for the approach
+    current_state_timeout_s: 5.0         # s, > 0, wait for the current robot state
+    ready_state_name: ready              # SRDF group state reached first; also the IK seed of pose 0
+    ready_tolerance_rad: 0.01            # rad, > 0; every joint this close to ready skips the move there
+    ik_timeout_s: 0.5                    # s, > 0, total time for the IK of pose 0

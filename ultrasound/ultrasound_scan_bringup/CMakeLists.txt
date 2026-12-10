@@ -30,6 +30,7 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_probe_sim_launch test/test_probe_sim_launch.py)
   ament_add_pytest_test(test_probe_moveit_config test/test_probe_moveit_config.py)
   ament_add_pytest_test(test_probe_sim_moveit_launch test/test_probe_sim_moveit_launch.py)
+  ament_add_pytest_test(test_scan_path_files test/test_scan_path_files.py)
 endif()
 
 ament_package()

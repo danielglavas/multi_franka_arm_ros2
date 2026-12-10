@@ -71,6 +71,7 @@ All under `ultrasound/` in the repo.
 | `/scan/plan` | `std_srvs/Trigger` | executor (service) | plan only, show in RViz |
 | `/scan/execute` | `std_srvs/Trigger` | executor (service) | execute the last successful plan |
 | `/scan/abort` | `std_srvs/Trigger` | executor (service) | stop motion |
+| `/display_planned_path` | `moveit_msgs/DisplayTrajectory` | executor | MoveIt's standard topic; RViz shows the plan of `/scan/plan` |
 
 Parameters are declared with defaults in each node and overridden from YAML in
 `ultrasound_scan_bringup/config`. No numbers hard-coded in node logic.
@@ -249,9 +250,37 @@ PhantomToBase              pose of the ground-truth phantom volume (synthetic ex
     (a sphere of `panda_link1` centred on the base), so a table with its top at z = 0 would
     collide with them in every state. No real collision is hidden: `panda_link0` never moves and
     `panda_link1`'s shapes lie on the vertical joint 1 axis. Found in Daniel's run 2026-12-08.
+  - Scan path executor (P2-T4): C++ node `scan_path_executor` (package
+    `ultrasound_scan_execution`, parameters in `ultrasound_scan_bringup/config/scan_path_executor.yaml`).
+    It gets the same robot description, SRDF and kinematics parameters as move_group, because
+    `MoveGroupInterface` reads them from its own node.
+    - Interface (section 5): subscribes `/scan/path_poses` (`probe_tip` poses in `panda_link0`,
+      at least 2; an invalid list is ignored with a warning); services `/scan/plan`,
+      `/scan/execute`, `/scan/abort` (`std_srvs/Trigger`, the reply message says what happened);
+      publishes the plan on `/display_planned_path` for RViz.
+    - A plan has three parts: (1) joint target `ready` (skipped if every joint is within
+      `ready_tolerance_rad` = 0.01 rad), (2) joint target = IK of pose 0 seeded from `ready`, so
+      every scan reaches pose 0 in the same arm configuration (checked 2026-12-10), (3) Cartesian
+      path through poses 1..N-1 (`cartesian_step_m` 0.005 m, `jump_threshold` 5.0). Parts 1 and
+      2 are planned with OMPL (RRTConnect); P2-T5.5 compares Pilz.
+    - Refused: Cartesian fraction below `minimum_path_fraction` (1.0; the message names the
+      first unreached pose), any trajectory faster than `max_velocity_scaling` (0.1) times the
+      URDF joint velocity limit plus `velocity_guard_margin` (5 %), plan or execute while a
+      plan is made or a motion runs, execute without a valid plan for the current poses. A plan
+      is used up by one execute. Speed: `MoveGroupInterface` scaling 0.1 for velocity and
+      acceleration, which MoveIt 2.5.10 also applies to Cartesian paths (PR #1968).
+    - Threads: a multi-threaded executor (4 threads) with callback groups poses + plan
+      (mutually exclusive), execute (reentrant, so a second call is refused at once), abort
+      (own group). `MoveGroupInterface` is not thread-safe; the gate (`ScanPlanGate`) keeps
+      planning and execution apart.
+    - Abort: the flag is checked before and after each part, and `stop()` cancels the running
+      trajectory. Known gap: a stop in the milliseconds before move_group has accepted a part's
+      goal is missed, and the reply then says "abort came too late". P8 replaces
+      `MoveGroupInterface::execute()` by its own `ExecuteTrajectory` action client.
   - Launch arguments: `use_rviz` (default `true`), `unpause` (`false`),
-    `load_multi_mode_controller` (`false`), `load_planning_scene` (`true`). Every node uses sim
-    time.
+    `load_multi_mode_controller` (`false`), `load_planning_scene` (`true`),
+    `start_scan_executor` (`true`; the node moves nothing until `/scan/execute`). Every node
+    uses sim time.
 - Launch files take the mode as an argument where possible, so the same nodes run on both.
 - Free-space motion uses MoveIt2 with a joint trajectory controller. Contact scanning uses an
   impedance controller (D7). Switching between them is a controller switch, done by the executor.
