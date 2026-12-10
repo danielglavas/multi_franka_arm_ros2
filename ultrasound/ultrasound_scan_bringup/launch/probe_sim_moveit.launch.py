@@ -26,7 +26,8 @@ all on simulation time (use_sim_time true, MuJoCo publishes /clock):
     panda_arm_controller (active), and with load_multi_mode_controller:=true also
     multi_mode_controller (inactive, so it can be switched on later by hand),
   - move_group (MoveIt2) with the planning group panda_probe, KDL inverse kinematics, the OMPL
-    planners, and execution through /panda_arm_controller/follow_joint_trajectory,
+    planners, the joint acceleration limits from config/probe_joint_limits.yaml, and execution
+    through /panda_arm_controller/follow_joint_trajectory,
   - planning_scene_publisher (one-shot, with load_planning_scene:=true, the default): adds the
     table and phantom from config/planning_scene.yaml to move_group's planning scene, then exits.
     It only changes the planning scene and never moves the robot,
@@ -81,6 +82,7 @@ def probe_sim_moveit_file_paths() -> dict:
             franka_bringup_share, 'launch', 'sim', 'launch_mujoco_ros_server.launch'),
         'srdf_xacro': os.path.join(bringup_share, 'srdf', 'panda_probe.srdf.xacro'),
         'kinematics_config': os.path.join(bringup_share, 'config', 'probe_kinematics.yaml'),
+        'joint_limits_config': os.path.join(bringup_share, 'config', 'probe_joint_limits.yaml'),
         'moveit_controllers_config': os.path.join(
             bringup_share, 'config', 'probe_moveit_controllers.yaml'),
         'sim_controllers_config': os.path.join(
@@ -165,6 +167,7 @@ def generate_launch_description() -> LaunchDescription:
 
     # Read all YAML files now: a missing file stops the launch here with its path in the message.
     kinematics_yaml = load_yaml_file(paths['kinematics_config'])
+    joint_limits_yaml = load_yaml_file(paths['joint_limits_config'])
     moveit_controllers_yaml = load_yaml_file(paths['moveit_controllers_config'])
     ompl_planning_yaml = load_yaml_file(paths['ompl_planning_config'])
     load_yaml_file(paths['sim_controllers_config'])  # only checked here, MuJoCo reads it itself
@@ -200,6 +203,12 @@ def generate_launch_description() -> LaunchDescription:
 
     # MoveIt 2.5 reads the IK solver of a group from robot_description_kinematics.<group>.
     robot_description_kinematics = {'robot_description_kinematics': kinematics_yaml}
+
+    # Joint acceleration limits. MoveIt's robot model loader reads them from the parameters of the
+    # node that builds the model, so every node with its own robot model needs them: move_group
+    # (time parameterization of every plan), scan_path_executor (its MoveGroupInterface model)
+    # and RViz (its MotionPlanning display).
+    robot_description_planning = {'robot_description_planning': joint_limits_yaml}
 
     ompl_planning_pipeline_config = build_ompl_planning_parameters(ompl_planning_yaml)
 
@@ -256,6 +265,7 @@ def generate_launch_description() -> LaunchDescription:
             robot_description,
             robot_description_semantic,
             robot_description_kinematics,
+            robot_description_planning,
             ompl_planning_pipeline_config,
             trajectory_execution,
             moveit_controllers,
@@ -284,6 +294,7 @@ def generate_launch_description() -> LaunchDescription:
             robot_description,
             robot_description_semantic,
             robot_description_kinematics,
+            robot_description_planning,
             paths['scan_executor_config'],
             use_sim_time,
         ],
@@ -300,6 +311,7 @@ def generate_launch_description() -> LaunchDescription:
             robot_description,
             robot_description_semantic,
             robot_description_kinematics,
+            robot_description_planning,
             ompl_planning_pipeline_config,
             use_sim_time,
         ],

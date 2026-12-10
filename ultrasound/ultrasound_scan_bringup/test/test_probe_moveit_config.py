@@ -37,6 +37,7 @@ SRDF_XACRO = BRINGUP_SHARE / 'srdf' / 'panda_probe.srdf.xacro'
 URDF_XACRO = PROBE_DESCRIPTION_SHARE / 'urdf' / 'panda_probe_sim.urdf.xacro'
 FRANKA_SRDF_XACRO = FRANKA_MOVEIT_SHARE / 'srdf' / 'panda_arm.srdf.xacro'
 KINEMATICS_YAML = BRINGUP_SHARE / 'config' / 'probe_kinematics.yaml'
+JOINT_LIMITS_YAML = BRINGUP_SHARE / 'config' / 'probe_joint_limits.yaml'
 MOVEIT_CONTROLLERS_YAML = BRINGUP_SHARE / 'config' / 'probe_moveit_controllers.yaml'
 SIM_CONTROLLERS_YAML = BRINGUP_SHARE / 'config' / 'probe_moveit_sim_controllers.yaml'
 FRANKA_SIM_CONTROLLERS_YAML = \
@@ -204,6 +205,29 @@ def test_kinematics_yaml_has_solver():
     kinematics = read_yaml(KINEMATICS_YAML)
     assert 'panda_probe' in kinematics
     assert kinematics['panda_probe'].get('kinematics_solver')
+
+
+def test_joint_limits_yaml_joints_match_urdf(urdf_root):
+    """probe_joint_limits.yaml has the top-level key joint_limits with the URDF's 7 arm joints."""
+    config = read_yaml(JOINT_LIMITS_YAML)
+    assert 'joint_limits' in config
+    urdf_arm_joints = [joint.get('name') for joint in urdf_root.findall('joint')
+                       if joint.get('type') == 'revolute']
+    assert len(urdf_arm_joints) == 7
+    assert sorted(config['joint_limits']) == sorted(urdf_arm_joints)
+
+
+def test_joint_limits_yaml_keys_and_values():
+    """Each joint has only the two acceleration keys; the values are 25 % of libfranka's."""
+    joint_limits = read_yaml(JOINT_LIMITS_YAML)['joint_limits']
+    # libfranka 0.9.2, franka/rate_limiting.h, kMaxJointAcceleration (rad/s^2), joints 1 to 7.
+    libfranka_max_acceleration = (15.0, 7.5, 10.0, 12.5, 15.0, 20.0, 20.0)
+    for index, libfranka_value in enumerate(libfranka_max_acceleration, start=1):
+        limits = joint_limits[f'panda_joint{index}']
+        # Exact key set: a velocity, position or jerk key added later must fail this test.
+        assert set(limits) == {'has_acceleration_limits', 'max_acceleration'}
+        assert limits['has_acceleration_limits'] is True
+        assert abs(limits['max_acceleration'] - 0.25 * libfranka_value) < 1e-12
 
 
 def test_arm_controller_joints_match_urdf(urdf_root):

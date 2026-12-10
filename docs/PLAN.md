@@ -1,6 +1,6 @@
 # PLAN: robotic ultrasound scanning with Panda, MoveIt2 and 3D Slicer
 
-Last updated: 2026-12-10 (P2-T4 done)
+Last updated: 2026-12-10 (P2-T5 done)
 Thesis deadline: **2027-05-01**. Real robot is required.
 
 This file is the **only** place where progress is tracked. The other documents explain; they do
@@ -370,9 +370,79 @@ Goal: a list of poses can be planned and executed on the simulated robot with th
     it first waits for service discovery, seen only during motions; the node answers in
     milliseconds. A software stop for P8 must be an already running client.
   - For P2-T5: Cartesian path of the test line 1.8 s at velocity scaling 0.1.
-- [ ] **P2-T5 Tracking error measurement** (code). Script that records commanded and actual
+- [x] **P2-T5 Tracking error measurement** (code). Script that records commanded and actual
   `probe_tip` positions during a run and reports RMS and maximum error.
-  Done when: the number is produced for the P2-T4 run and written into the thesis notes.
+  Done when: the number is produced for the P2-T4 run and written here and into the brief's "Results".
+  2026-12-10: started; brief in `docs/project/briefs/P2-T5.md`. Agreed with Daniel: new package
+  `ultrasound_scan_analysis` (offline analysis of recorded runs); rosbag of
+  `/panda_arm_controller/controller_state` (commanded and measured joints in one message), FK in
+  numpy, per-motion RMS/max position and orientation error, plus deviation from the line through
+  the poses; results go here and into the brief (no separate thesis-notes file).
+  Done 2026-12-10:
+  - Build succeeds; `ultrasound_scan_analysis` 56 tests, `ultrasound_scan_bringup` 55 tests,
+    0 failures, 0 skipped. `panda_arm_controller` now publishes its state at 100 Hz.
+  - Record: `ros2 run ultrasound_scan_analysis record_tracking_run <dir>`; report:
+    `ros2 run ultrasound_scan_analysis tracking_error_report <dir> [--csv <file>]`. Bags live in
+    `~/ros2_ws_3/recordings/` (outside git).
+  - Daniel's run (test line, scaling 0.1, sim): FK equals `/tf` within 0.001 mm; last commanded
+    tip = pose 4; scan motion 1.781 s.
+
+    | Motion | Duration s | Position RMS / max mm | Orientation RMS / max ° |
+    |---|---|---|---|
+    | approach to pose 0 | 3.934 | 0.701 / 2.651 | 0.227 / 0.407 |
+    | scan line | 1.781 | 1.263 / 3.051 | 0.241 / 0.468 |
+
+    Line deviation of the scan line, RMS / max: commanded 0.022 / 0.055 mm, actual 0.538 / 2.434 mm.
+  - The error is mostly along the line, in the acceleration and deceleration phases: 3.0 mm lag
+    at 0.22 s; 2.4 mm overshoot past pose 4, settled within 0.25 mm after about 0.2 s. Across
+    the line the RMS is 0.25 mm. Cause: the effort JTC has PD gains with velocity feedforward
+    only, nothing for the arm's inertia.
+  - Found: the scan starts about 70 ms after the approach ends, while about 1.4 mm of the
+    approach error is still there (below 0.1 mm only after 475 ms). The executor does not wait
+    for the arm to settle; relevant for P8 (contact scan) and to note for P2-T5.5.
+  - Controller state samples: median 10 ms, but 24 % of the intervals are 11 to 26 ms (max 39 ms).
+  - Found: while recording, `ros2 topic pub --once` reached only the recorder, so the executor
+    missed the poses (it waits for one subscriber; the topic is volatile). Send poses with
+    `--once -w 2` while recording (brief and ARCHITECTURE.md section 8). Also for P2-T5.5.
+  - Experiment, scaling 0.2 instead of 0.1 (table in the brief): the scan line took 1.283 s
+    instead of 1.781 s; position error RMS 1.97 mm instead of 1.26 mm; maximum unchanged at
+    3.04 mm.
+  - **Found: `max_acceleration_scaling` has no effect.** Velocity doubled; joint acceleration
+    stayed at about 1 rad/s² in both runs. MoveIt 2.5.10's TOTG uses 1 rad/s² **unscaled** for
+    joints without acceleration limits, and none are defined. So since P2-T4 every motion
+    accelerated about 10 times harder than the 0.1 setting says. Fixed by P2-T5.1.
+- [x] **P2-T5.1 Joint acceleration limits** (code + config). Added 2026-12-10 after P2-T5's
+  finding, at Daniel's request. Give MoveIt joint acceleration limits
+  (`robot_description_planning.joint_limits`), so `max_acceleration_scaling` takes effect. Pilz
+  (P2-T5.5) needs the same limits. Needed before P2-R0, so the real robot really moves gently.
+  Done when: tests pass; in a recorded sim run, move_group no longer warns "Joint acceleration
+  limits are not defined", and the commanded joint accelerations stay within 0.1 times the new
+  limits at MoveIt's trajectory waypoints. (Amended with Daniel after the run: between the
+  waypoints the controller's spline interpolation overshoots, see below.)
+  2026-12-10: started; brief in `docs/project/briefs/P2-T5.1.md`. Values: 25 % of libfranka
+  0.9.2's `kMaxJointAcceleration` (3.75, 1.875, 2.5, 3.125, 3.75, 5, 5 rad/s²), equal to
+  MoveIt's own Panda config; velocity limits stay from the URDF. In
+  `config/probe_joint_limits.yaml`, passed as `robot_description_planning` to move_group,
+  scan_path_executor and RViz. The real-robot MoveIt launch for P2-R0 must load the same file.
+  Done 2026-12-10:
+  - Build succeeds; `ultrasound_scan_bringup` 58 tests (3 new), 0 failures, 0 skipped.
+  - Daniel's run (test line, scaling 0.1, sim, bag `2026-12-10_p2t51_line`): the warning is gone
+    from move_group's log. The plan is now approach 4.9 s and Cartesian path 2.1 s (before 3.9 s
+    and 1.8 s).
+  - Commanded joint acceleration (controller `reference.accelerations`): exactly 1.00 × (0.1 ×
+    limit) at TOTG's waypoints, every 0.1 s. Between them the JTC's spline interpolation reaches
+    up to 1.36× (joint 2 in the approach) and 1.34× (joint 7 in the scan line). That is 3.4 % of
+    the libfranka hardware limit. Before the limits: up to 5.6×.
+  - Accepted with Daniel: MoveIt 2.5.10's Cartesian path service has no `resample_dt`
+    parameter, so a smaller value would help only the OMPL part.
+  - New baseline at scaling 0.1, which replaces P2-T5's numbers for comparisons:
+
+    | Motion | Duration s | Position RMS / max mm | Orientation RMS / max ° |
+    |---|---|---|---|
+    | approach to pose 0 | 4.855 | 0.566 / 0.913 | 0.221 / 0.249 |
+    | scan line | 2.040 | 0.839 / 1.744 | 0.218 / 0.349 |
+
+    Line deviation of the scan line, RMS / max: commanded 0.013 / 0.030 mm, actual 0.240 / 0.774 mm.
 - [ ] **P2-T5.5 Pilz planner and comparison** (code + config). Added 2026-12-10 at Daniel's
   request, after P2-T4's sim run showed that RRTConnect (OMPL) plans a different arm motion each
   time. Pilz (`pilz_industrial_motion_planner`) plans deterministically: PTP (point-to-point in
@@ -385,7 +455,7 @@ Goal: a list of poses can be planned and executed on the simulated robot with th
   - `scan_path_executor` gets a parameter to choose the planner per part; OMPL stays the default
     until the comparison is done.
   Done when: the same reachable pose list is planned and executed 5 times with each planner from
-  different start states, and for each planner the thesis notes have: tracking error (P2-T5),
+  different start states, and for each planner this file has: tracking error (P2-T5),
   durations of the parts, and the joint configuration reached at pose 0 (spread over the runs).
   Daniel then decides which planner is the default.
 - [ ] **P2-T6 Workspace on the lab PC** (config, Daniel). The robot is controlled by a separate
@@ -588,3 +658,8 @@ Never cut: R0, M-B, the safety layer P8-T4, the evaluation P9-T3.
   Cartesian path) and moves only on `/scan/execute`.
 - 2026-12-10: Added P2-T5.5 (Pilz planner, compared with OMPL using P2-T5's measurement) at
   Daniel's request, after the P2-T4 run showed different arm motions for the same poses.
+- 2026-12-10: P2-T5 done; package `ultrasound_scan_analysis` records a run (rosbag) and reports
+  tracking error and line deviation. Test line in sim: 1.26 mm RMS, 3.05 mm max tracking error.
+- 2026-12-10: P2-T5 found that `max_acceleration_scaling` had no effect (no joint acceleration
+  limits). Added and finished P2-T5.1: `config/probe_joint_limits.yaml` (25 % of libfranka's
+  limits). Scan line now 0.84 mm RMS, 1.74 mm max tracking error.

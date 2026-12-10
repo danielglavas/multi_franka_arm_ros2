@@ -26,6 +26,7 @@ All under `ultrasound/` in the repo.
 | `ultrasound_scan_bringup` | ament_cmake | launch files, YAML configuration, RViz configuration |
 | `ultrasound_scan_planning` | ament_python | surface processing, path generation, synthetic surface publisher, probe pose publisher |
 | `ultrasound_scan_execution` | ament_cmake (C++) | MoveIt2 scan path executor; later the contact scan executor and safety layer |
+| `ultrasound_scan_analysis` | ament_python | offline analysis of recorded runs (rosbag): tracking error and line deviation (P2-T5); no nodes |
 | `ultrasound_scan_interfaces` | ament_cmake | custom messages or services, created only when a standard type does not fit |
 | `slicer_modules/UltrasoundScan` | not a ROS package | Slicer scripted module, Python 3.9; folder carries a `COLCON_IGNORE` file |
 
@@ -72,6 +73,7 @@ All under `ultrasound/` in the repo.
 | `/scan/execute` | `std_srvs/Trigger` | executor (service) | execute the last successful plan |
 | `/scan/abort` | `std_srvs/Trigger` | executor (service) | stop motion |
 | `/display_planned_path` | `moveit_msgs/DisplayTrajectory` | executor | MoveIt's standard topic; RViz shows the plan of `/scan/plan` |
+| `/panda_arm_controller/controller_state` | `control_msgs/JointTrajectoryControllerState` | `panda_arm_controller` | `reference` (commanded) and `feedback` (measured) joint positions in one message, 100 Hz in sim; recorded for the tracking error (P2-T5) |
 
 Parameters are declared with defaults in each node and overridden from YAML in
 `ultrasound_scan_bringup/config`. No numbers hard-coded in node logic.
@@ -269,6 +271,23 @@ PhantomToBase              pose of the ground-truth phantom volume (synthetic ex
       plan is made or a motion runs, execute without a valid plan for the current poses. A plan
       is used up by one execute. Speed: `MoveGroupInterface` scaling 0.1 for velocity and
       acceleration, which MoveIt 2.5.10 also applies to Cartesian paths (PR #1968).
+      **Until P2-T5.1 the acceleration scaling had no effect** (measured in P2-T5, 2026-12-10).
+      No joint had acceleration limits, and MoveIt 2.5.10's TOTG then uses 1 rad/s² unscaled.
+  - Joint acceleration limits (P2-T5.1): `config/probe_joint_limits.yaml`, passed by the launch
+    as `robot_description_planning` to move_group, scan_path_executor and RViz. The robot model
+    loader of each node reads `robot_description_planning.joint_limits.<joint>.*` from that
+    node's own parameters.
+    - Values: 3.75, 1.875, 2.5, 3.125, 3.75, 5.0, 5.0 rad/s², 25 % of libfranka 0.9.2's
+      `kMaxJointAcceleration` and equal to `moveit_resources`' Panda config (MoveIt 2.5 has no
+      jerk limits). `max_acceleration_scaling` is a fraction of these.
+    - The file has acceleration keys only. Velocity and position limits stay from the URDF; an
+      explicit `has_velocity_limits: false` would switch the URDF limit off. A test enforces this.
+    - Measured 2026-12-10: TOTG keeps the scaled limit exactly at its waypoints (`resample_dt`
+      0.1 s). Between them the JTC's spline interpolation reaches up to 1.36× (3.4 % of the
+      hardware limit). Accepted. In 2.5.10 only the OMPL pipeline reads `move_group.resample_dt`;
+      the Cartesian path service always uses 0.1 s.
+    - Pilz (P2-T5.5) reads the same namespace. The real-robot MoveIt launch (P2-R0) must load
+      this file as well.
     - Threads: a multi-threaded executor (4 threads) with callback groups poses + plan
       (mutually exclusive), execute (reentrant, so a second call is refused at once), abort
       (own group). `MoveGroupInterface` is not thread-safe; the gate (`ScanPlanGate`) keeps
@@ -277,6 +296,25 @@ PhantomToBase              pose of the ground-truth phantom volume (synthetic ex
       trajectory. Known gap: a stop in the milliseconds before move_group has accepted a part's
       goal is missed, and the reply then says "abort came too late". P8 replaces
       `MoveGroupInterface::execute()` by its own `ExecuteTrajectory` action client.
+  - Tracking error (P2-T5, package `ultrasound_scan_analysis`, offline tools, not nodes):
+    - `ros2 run ultrasound_scan_analysis record_tracking_run <dir>` wraps `ros2 bag record`
+      for the topics in `bag_reading.RECORDED_TOPICS`: `controller_state` above,
+      `/robot_description`, `/scan/path_poses`, `/joint_states`, `/tf`, `/tf_static`. Start
+      it before sending the poses. Bags go to `~/ros2_ws_3/recordings/`, never into git.
+    - While recording, send poses with `ros2 topic pub --once -w 2 /scan/path_poses ...`.
+      `/scan/path_poses` then has two subscribers (recorder and executor), and `--once` without
+      `-w 2` waits for only one. If it finds the recorder first, the executor misses the
+      volatile message (seen 2026-12-10).
+    - `ros2 run ultrasound_scan_analysis tracking_error_report <dir> [--urdf FILE] [--csv FILE]`
+      computes `probe_tip` with its own numpy FK (`forward_kinematics.py`, URDF from the bag;
+      equal to `/tf` within 0.001 mm, checked 2026-12-10). It splits the run into motions where
+      the commanded joint speed exceeds 0.001 rad/s, and prints per motion the position and
+      orientation error, actual against commanded. For the motion that runs from the first to
+      the last pose, it also prints the distance of the tip to the polyline through the poses
+      (line deviation), commanded and actual.
+    - `panda_arm_controller` publishes `controller_state` at `state_publish_rate` 100 Hz
+      (`probe_moveit_sim_controllers.yaml`; default 50). Its stamps are sim time; intervals
+      jitter between 10 and about 40 ms.
   - Launch arguments: `use_rviz` (default `true`), `unpause` (`false`),
     `load_multi_mode_controller` (`false`), `load_planning_scene` (`true`),
     `start_scan_executor` (`true`; the node moves nothing until `/scan/execute`). Every node
@@ -301,7 +339,8 @@ Keep this list complete; it is what must be redone after moving to a new base.
 
 | Level | Tool | Used for |
 |---|---|---|
-| Algorithm | pytest | surface processing, path generation, metrics |
+| Algorithm | pytest | surface processing, path generation, metrics (forward kinematics, tracking error) |
+| Bag reading | pytest with bags written by `rosbag2_py.SequentialWriter` in `tmp_path` | `ultrasound_scan_analysis` reader and report |
 | Description | pytest + xacro | frames exist, offsets, URDF and MJCF agree |
 | Node | pytest with rclpy, or `launch_testing` | topics appear, services respond |
 | C++ helpers | gtest | executor helper functions |

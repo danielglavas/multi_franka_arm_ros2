@@ -121,7 +121,7 @@ def test_file_paths_exist(launch_module):
     assert set(paths) == {
         'robot_xacro', 'mujoco_scene', 'mujoco_server_launch', 'srdf_xacro', 'kinematics_config',
         'moveit_controllers_config', 'sim_controllers_config', 'ompl_planning_config',
-        'rviz_config', 'planning_scene_config', 'scan_executor_config'}
+        'rviz_config', 'planning_scene_config', 'scan_executor_config', 'joint_limits_config'}
     for key, path in paths.items():
         assert Path(path).is_file(), f'{key}: {path} is not a file'
 
@@ -260,6 +260,24 @@ def test_scan_path_executor_node(description, launch_module):
     assert node_parameter_file_paths(executor) == [expected_path]
     assert Path(expected_path).is_file()
     assert Path(expected_path).as_posix().endswith('config/scan_path_executor.yaml')
+
+
+def test_joint_acceleration_limits_on_all_three_nodes(description):
+    """move_group, scan_path_executor and rviz2 get the acceleration limits, no velocity flag."""
+    nodes = (find_nodes(description, 'moveit_ros_move_group', 'move_group')
+             + find_nodes(description, 'ultrasound_scan_execution', 'scan_path_executor')
+             + find_nodes(description, 'rviz2', 'rviz2'))
+    assert len(nodes) == 3
+    prefix = 'robot_description_planning.joint_limits.'
+    for node in nodes:
+        parameters = flatten_node_parameters(node)
+        assert parameters[prefix + 'panda_joint2.max_acceleration'] == 1.875
+        assert parameters[prefix + 'panda_joint7.max_acceleration'] == 5.0
+        assert parameters[prefix + 'panda_joint1.has_acceleration_limits'] is True
+        # An explicit has_velocity_limits would switch the URDF velocity limit on or off.
+        velocity_flags = [name for name in parameters
+                          if name.startswith(prefix) and name.endswith('has_velocity_limits')]
+        assert velocity_flags == []
 
 
 def test_rviz_config_motion_planning_display(launch_module):

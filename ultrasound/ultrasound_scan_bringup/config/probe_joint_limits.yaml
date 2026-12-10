@@ -1,0 +1,37 @@
+# Joint acceleration limits of the Panda for MoveIt (P2-T5.1).
+#
+# The launch file wraps this YAML under robot_description_planning, which is where MoveIt's robot
+# model loader reads joint limits from (on top of the limits in the URDF). Without acceleration
+# limits, MoveIt's time parameterization (TOTG) falls back to 1 rad/s^2 and ignores
+# max_acceleration_scaling. With them, max_acceleration_scaling is a fraction of the values below.
+#
+# Source of the values: 25 % of the libfranka 0.9.2 limits (franka/rate_limiting.h,
+# kMaxJointAcceleration: 15, 7.5, 10, 12.5, 15, 20, 20 rad/s^2). They are equal to the Panda
+# config of moveit_resources. 25 % is used because MoveIt 2.5 plans without jerk limits, and
+# this keeps the jerk below the hardware limit.
+#
+# There are deliberately no velocity, position or jerk keys. The velocity and position limits
+# stay as they are in the URDF: MoveIt applies a limit only if its has_..._limits key exists, and
+# an explicit "has_velocity_limits: false" would switch the URDF limit off.
+joint_limits:
+  panda_joint1:
+    has_acceleration_limits: true
+    max_acceleration: 3.75  # rad/s^2, 25 % of libfranka's 15.0
+  panda_joint2:
+    has_acceleration_limits: true
+    max_acceleration: 1.875  # rad/s^2, 25 % of libfranka's 7.5
+  panda_joint3:
+    has_acceleration_limits: true
+    max_acceleration: 2.5  # rad/s^2, 25 % of libfranka's 10.0
+  panda_joint4:
+    has_acceleration_limits: true
+    max_acceleration: 3.125  # rad/s^2, 25 % of libfranka's 12.5
+  panda_joint5:
+    has_acceleration_limits: true
+    max_acceleration: 3.75  # rad/s^2, 25 % of libfranka's 15.0
+  panda_joint6:
+    has_acceleration_limits: true
+    max_acceleration: 5.0  # rad/s^2, 25 % of libfranka's 20.0
+  panda_joint7:
+    has_acceleration_limits: true
+    max_acceleration: 5.0  # rad/s^2, 25 % of libfranka's 20.0
