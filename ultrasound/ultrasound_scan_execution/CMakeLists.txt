@@ -35,6 +35,8 @@ find_package(moveit_ros_planning_interface REQUIRED)
 find_package(std_srvs REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(trajectory_msgs REQUIRED)
+find_package(geometric_shapes REQUIRED)
+find_package(shape_msgs REQUIRED)
 find_package(yaml_cpp_vendor REQUIRED)
 find_package(yaml-cpp REQUIRED)
 
@@ -47,7 +49,7 @@ target_include_directories(ultrasound_scan_execution_helpers PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
   $<INSTALL_INTERFACE:include>)
 ament_target_dependencies(ultrasound_scan_execution_helpers PUBLIC
-  moveit_msgs moveit_core geometry_msgs trajectory_msgs)
+  moveit_msgs moveit_core geometry_msgs trajectory_msgs geometric_shapes shape_msgs)
 target_link_libraries(ultrasound_scan_execution_helpers PUBLIC yaml-cpp)
 
 # Node that adds the table and phantom from a YAML file to move_group's planning scene.
@@ -75,7 +77,8 @@ install(TARGETS planning_scene_publisher scan_path_executor DESTINATION lib/${PR
 ament_export_targets(export_ultrasound_scan_execution_helpers HAS_LIBRARY_TARGET)
 ament_export_include_directories(include)
 ament_export_dependencies(
-  rclcpp moveit_msgs moveit_core geometry_msgs trajectory_msgs yaml_cpp_vendor yaml-cpp)
+  rclcpp moveit_msgs moveit_core geometry_msgs trajectory_msgs geometric_shapes shape_msgs
+  yaml_cpp_vendor yaml-cpp)
 
 if(BUILD_TESTING)
   find_package(ament_lint_auto REQUIRED)

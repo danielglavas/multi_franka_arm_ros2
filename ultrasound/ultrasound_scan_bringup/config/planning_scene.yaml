@@ -1,9 +1,21 @@
 # Planning scene objects (table and phantom) that the node planning_scene_publisher adds to
 # MoveIt's planning scene, so MoveIt refuses plans that pass through them.
 #
+# This file is the TEMPLATE of the generated files planning_scene_<shape>.yaml, which
+# scripts/generate_phantom_scenes.py writes at build time (one per phantom shape) and which the
+# launch file probe_sim_moveit.launch.py loads. The generated file is this file with the
+# `phantom` entry replaced: shape mesh, mesh_file phantom_<shape>.stl (the shape of the point
+# cloud, scaled by moveit_phantom_scale of synthetic_surface.yaml), position_m = base_center_m of
+# synthetic_surface.yaml. The table and everything else are copied unchanged. So edit the TABLE
+# here; the phantom entry below (a box) is only used when this file is loaded by hand, for
+# example `ros2 run ultrasound_scan_execution planning_scene_publisher --ros-args -p scene_file:=...`.
+# The launch file no longer loads this file itself.
+#
 # Units: metres for all lengths. Orientations are quaternions in x, y, z, w order (normalised
 # by the loader). Poses are in the frame `frame_id`; size_m is the full edge length of the box
 # along the box's own x, y and z axes; position_m is the box centre.
+# A second shape, `mesh`, takes `mesh_file` (a binary STL in metres, path relative to the folder
+# of the YAML file) instead of size_m; position_m is then where the mesh's own origin goes.
 #
 # The table values are PLACEHOLDERS until LAB_CHECKLIST.md has the measured table (size and
 # height relative to the robot base). The phantom size is the CIRS 057A (26 x 19 x 12.5 cm).

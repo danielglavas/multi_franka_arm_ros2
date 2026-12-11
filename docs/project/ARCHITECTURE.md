@@ -241,9 +241,11 @@ PhantomToBase              pose of the ground-truth phantom volume (synthetic ex
   - Both `panda_arm_controller` and `multi_mode_controller` command the joint efforts, so only one
     may be active. One `switch_controller` request swaps them (checked 2026-12-07); while the MMC
     is active, MoveIt's Execute is refused ("Controller is not running").
-  - Planning scene (P2-T3): `config/planning_scene.yaml` lists box collision objects (`table`,
-    `phantom`; table values are placeholders until measured). The one-shot C++ node
-    `planning_scene_publisher` (package `ultrasound_scan_execution`) reads it, gets move_group's
+  - Planning scene (P2-T3): `config/planning_scene.yaml` lists the collision objects (`table`,
+    `phantom`; table values are placeholders until measured). Since P3-T1.1 it is the template of
+    the generated files that the launch loads (see "Synthetic surface and phantom" below). The
+    one-shot C++ node `planning_scene_publisher` (package `ultrasound_scan_execution`) reads the
+    scene file, gets move_group's
     allowed collision matrix (`/get_planning_scene`), adds the allowed contact pairs, sends one
     scene diff (`/apply_planning_scene`) and exits; the objects stay in move_group. The launch
     argument `load_planning_scene` (default `true`) switches it off. The table lists
@@ -324,14 +326,29 @@ PhantomToBase              pose of the ground-truth phantom volume (synthetic ex
     reads it and publishes `/scan/surface_cloud` once (transient local). At build time
     `scripts/generate_phantom_scenes.py` reads it and writes
     `mujoco/scene_phantom_<shape>.xml`: the probe scene plus a phantom of that shape, display
-    only (no contact until Phase 8). `phantom_shape` picks the scene and the cloud together.
+    only (no contact until Phase 8). `phantom_shape` picks the scene, the cloud and MoveIt's
+    phantom together.
     - The MuJoCo body `phantom` has the pose of `panda_link0`, so its geom is placed in
       `panda_link0` coordinates (the world is turned by 180 degrees, see above).
     - `test_phantom_scenes.py` casts MuJoCo rays at the phantom from above every noise-free cloud
       point: cloud and phantom agree within 0.05 mm.
-    - MoveIt's phantom stays the box of `planning_scene.yaml`; a test checks that every cloud
-      lies inside it. RViz draws it at Scene Alpha 0.3, so the cloud inside it is visible, but
-      Publish Point still hits the box and not the cloud (P3-T1.1 changes this).
+    - MoveIt's phantom (P3-T1.1) is a mesh of the same shape, scaled to 0.95 about the middle of
+      the bottom face (`moveit_phantom_scale`, section `generate_phantom_scenes` of the YAML, read
+      only by the build script). The cloud then lies 3 to 7 mm above it, so RViz's Publish Point
+      hits the cloud, and hovering over the cylinder or ellipsoid is not blocked by a box.
+    - The script writes `planning_scenes/phantom_<shape>.stl` (convex hull, binary STL, metres) and
+      `planning_scenes/planning_scene_<shape>.yaml`: the template `config/planning_scene.yaml` with
+      its `phantom` box replaced by the mesh. `phantom_shape` picks that file too. Edit the table
+      in the template.
+    - Scene file format: `shape: box` needs `size_m`; `shape: mesh` needs `mesh_file` (STL in
+      metres, relative to the folder of the YAML; `position_m` places the mesh's own origin). The
+      loader refuses a mesh larger than 10 m, which is probably in millimetres.
+    - MoveIt treats a mesh as a hollow shell: a link wholly inside is not reported. Goals inside
+      the phantom are still refused, because the mount or an arm link crosses the surface.
+    - MoveIt sees the phantom too small, so it may accept a tip 3 to 7 mm inside the real surface.
+      Accepted for simulation; decide the scale before any real-robot scan (P8-T5).
+    - RViz draws the cloud as 4 mm squares. With 2 mm squares, about 32 % of the clicks seen from
+      above would pass between the noisy points (calculated) and hit MoveIt's body below.
 - Launch files take the mode as an argument where possible, so the same nodes run on both.
 - Free-space motion uses MoveIt2 with a joint trajectory controller. Contact scanning uses an
   impedance controller (D7). Switching between them is a controller switch, done by the executor.

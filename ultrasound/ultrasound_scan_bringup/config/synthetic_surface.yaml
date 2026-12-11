@@ -6,8 +6,16 @@
 # in RViz and the phantom in MuJoCo come from the same numbers. Change a value here, rebuild
 # ultrasound_scan_bringup, and both follow.
 #
-# The values repeat the defaults of DEFAULT_PARAMETERS in synthetic_surface_publisher.py; a test
-# checks that both are equal. Units: metres and degrees. All positions are in `frame_id`.
+# The same script also writes MoveIt's phantom: phantom_<shape>.stl (a convex body of the same
+# shape, standing on z = 0) and planning_scene_<shape>.yaml, which the launch file hands to the
+# node planning_scene_publisher. MoveIt's body is the true body scaled by `moveit_phantom_scale`
+# (second section below) about the middle of the bottom face, so the point cloud lies a few
+# millimetres ABOVE it: RViz's Publish Point hits the cloud, and a probe hovering over the
+# phantom is not blocked by it. The cloud and the MuJoCo phantom keep their true size.
+#
+# The values of the synthetic_surface_publisher section repeat the defaults of DEFAULT_PARAMETERS
+# in synthetic_surface_publisher.py; a test checks that both are equal. Units: metres and
+# degrees. All positions are in `frame_id`.
 synthetic_surface_publisher:
   ros__parameters:
     frame_id: panda_link0           # frame of the cloud
@@ -24,3 +32,15 @@ synthetic_surface_publisher:
     point_spacing_m: 0.002          # grid spacing in x and y [m]
     noise_std_m: 0.001              # standard deviation of the noise per axis [m]
     random_seed: 0                  # same seed, same noise
+
+# Second section: read only by scripts/generate_phantom_scenes.py at build time; the node
+# synthetic_surface_publisher ignores it (a ROS parameter file may hold a section for another
+# node name). It is a section of its own so that the section above stays equal to the defaults.
+generate_phantom_scenes:          # name of the build script; the node ignores this section
+  ros__parameters:                # ROS requires this level in a parameter file
+    # Scale of MoveIt's phantom body against the true body, 0 < scale <= 1. Every point of the
+    # body is moved towards the middle of its bottom face: p_moveit = scale * p_true. With 0.95
+    # the 12.5 cm high arched block gets 6.25 mm lower at the ridge and the cloud lies about
+    # 6 mm above MoveIt's body. After a change, rebuild ultrasound_scan_bringup
+    # (colcon build --packages-select ultrasound_scan_bringup): the meshes are made at build time.
+    moveit_phantom_scale: 0.95

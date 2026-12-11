@@ -123,8 +123,9 @@ def test_file_paths_exist(launch_module):
         'robot_xacro', 'mujoco_scene_arched_block', 'mujoco_scene_plane', 'mujoco_scene_cylinder',
         'mujoco_scene_ellipsoid_cap', 'mujoco_server_launch', 'srdf_xacro', 'kinematics_config',
         'moveit_controllers_config', 'sim_controllers_config', 'ompl_planning_config',
-        'rviz_config', 'planning_scene_config', 'scan_executor_config', 'joint_limits_config',
-        'synthetic_surface_config'}
+        'rviz_config', 'planning_scene_arched_block', 'planning_scene_plane',
+        'planning_scene_cylinder', 'planning_scene_ellipsoid_cap', 'scan_executor_config',
+        'joint_limits_config', 'synthetic_surface_config'}
     for key, path in paths.items():
         assert Path(path).is_file(), f'{key}: {path} is not a file'
 
@@ -238,7 +239,7 @@ def test_load_planning_scene_argument_defaults_to_true(description):
 
 
 def test_planning_scene_publisher_node(description):
-    """One planning_scene_publisher node: conditional, sim time, scene file that exists."""
+    """One planning_scene_publisher node: conditional, sim time, a scene file per phantom shape."""
     publishers = find_nodes(description, 'ultrasound_scan_execution', 'planning_scene_publisher')
     assert len(publishers) == 1
     publisher = publishers[0]
@@ -250,9 +251,18 @@ def test_planning_scene_publisher_node(description):
         assert publisher.condition.evaluate(context) is expected
     parameters = flatten_node_parameters(publisher)
     assert parameters['use_sim_time'] is True
-    scene_file = Path(parameters['scene_file'])
-    assert scene_file.is_file(), f'scene_file {scene_file} does not exist'
-    assert scene_file.as_posix().endswith('config/planning_scene.yaml')
+    # scene_file is a list of text and the launch argument phantom_shape, joined to one string:
+    # <folder>/planning_scene_ + <shape> + .yaml. Resolve it for every shape.
+    scene_file_parts = parameters['scene_file']
+    for shape in ('arched_block', 'plane', 'cylinder', 'ellipsoid_cap'):
+        context = LaunchContext()
+        context.launch_configurations['phantom_shape'] = shape
+        resolved = ''.join(part if isinstance(part, str) else part.perform(context)
+                           for part in scene_file_parts)
+        scene_file = Path(resolved)
+        assert scene_file.name == f'planning_scene_{shape}.yaml'
+        assert scene_file.is_file(), f'scene_file {scene_file} does not exist'
+        assert scene_file.parent.name == 'planning_scenes'
 
 
 def test_start_scan_executor_argument_defaults_to_true(description):
@@ -378,7 +388,8 @@ def test_rviz_config_surface_cloud_display_and_scene_alpha(launch_module):
     assert cloud['Topic']['Durability Policy'] == 'Transient Local'
     assert cloud['Topic']['Reliability Policy'] == 'Reliable'
     assert cloud['Style'] == 'Flat Squares'
-    assert cloud['Size (m)'] == pytest.approx(0.002, abs=1e-12)
+    # 4 mm squares: with 2 mm squares about 32 % of the clicks of Publish Point pass between them.
+    assert cloud['Size (m)'] == pytest.approx(0.004, abs=1e-12)
     assert cloud['Color Transformer'] == 'FlatColor'
     assert cloud['Selectable'] is True
 

@@ -1,6 +1,6 @@
 # PLAN: robotic ultrasound scanning with Panda, MoveIt2 and 3D Slicer
 
-Last updated: 2026-12-11 (P3-T1 done)
+Last updated: 2026-12-11 (P3-T1.1 done)
 Thesis deadline: **2027-05-01**. Real robot is required.
 
 This file is the **only** place where progress is tracked. The other documents explain; they do
@@ -515,7 +515,7 @@ simulated robot executes it. The real camera later replaces only the point cloud
   - Found: RViz's Publish Point hits MoveIt's phantom box instead of the cloud. Near the ends of
     the arch, clicks gave z of about 0.125 m (the box top); the cloud is at 0.117 m there. Making
     the box transparent does not help. Fixed by P3-T1.1, needed before P3-T4.
-- [~] **P3-T1.1 MoveIt phantom in the shape of the cloud** (code). Added 2026-12-11, Daniel's idea
+- [x] **P3-T1.1 MoveIt phantom in the shape of the cloud** (code). Added 2026-12-11, Daniel's idea
   after P3-T1's run. MoveIt's phantom becomes the shape chosen with `phantom_shape`, scaled to
   0.95, so the cloud lies on top of it. Clicks then reach the cloud, and P3-T5's hovering probe
   is not blocked by a box that fills space where the cylinder and ellipsoid have none.
@@ -528,6 +528,17 @@ simulated robot executes it. The real camera later replaces only the point cloud
   - Calculated: scaled about the middle of the bottom face, 0.95 leaves 3.1 to 6.8 mm between
     cloud and body, and at most 1 noisy point lies under it. 0.97 hides 57 of the cylinder's points.
   - Drawback: MoveIt then sees the phantom 3 to 7 mm too small (see the note at P8-T5).
+  Done 2026-12-11 (brief in `docs/project/briefs/P3-T1.1.md`):
+  - Build succeeds; `ultrasound_scan_planning` 59 tests, `ultrasound_scan_execution` 154 (16 new),
+    `ultrasound_scan_bringup` 129 (36 new), 0 failures, 0 skipped.
+  - Daniel's run (`start_probe_moveit_sim`), all checks passed: clicks near the ends of the arch
+    give the z of the cloud, a goal inside the phantom is refused, and MoveIt's body lies just
+    under the cloud for all four shapes.
+  - Checked without the simulator, with the generated meshes in MoveIt's collision checker: every
+    goal tried with the tip inside the phantom is refused. Meshes are hollow for MoveIt (a link
+    wholly inside is not reported), but the mount or an arm link then crosses the surface.
+  - Found: with the 2 mm squares RViz drew, about 32 % of the clicks from above would pass between
+    the noisy points and hit the body below (calculated). RViz now draws 4 mm squares (0.3 %).
 - [ ] **P3-T2 Surface processing library** (code). Pure Python, no ROS imports: crop, downsample,
   normal estimation with consistent orientation.
   Done when: tests on the analytic shapes give a mean normal error below 5 degrees with 1 mm noise.
@@ -720,3 +731,5 @@ Never cut: R0, M-B, the safety layer P8-T4, the evaluation P9-T3.
 - 2026-12-11: Phase 3 started early. P3-T1 done; `synthetic_surface_publisher` publishes
   `/scan/surface_cloud`, and MuJoCo shows the same shape. Added P3-T1.1 (MoveIt's phantom in the
   shape of the cloud), because its box catches the clicks meant for the cloud.
+- 2026-12-11: P3-T1.1 done; MoveIt's phantom is a mesh of the chosen shape at 0.95 size, so clicks
+  in RViz reach the cloud.

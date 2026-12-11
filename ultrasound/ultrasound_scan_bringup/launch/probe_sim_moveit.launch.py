@@ -34,8 +34,11 @@ all on simulation time (use_sim_time true, MuJoCo publishes /clock):
     planners, the joint acceleration limits from config/probe_joint_limits.yaml, and execution
     through /panda_arm_controller/follow_joint_trajectory,
   - planning_scene_publisher (one-shot, with load_planning_scene:=true, the default): adds the
-    table and phantom from config/planning_scene.yaml to move_group's planning scene, then exits.
-    It only changes the planning scene and never moves the robot,
+    table and phantom from planning_scenes/planning_scene_<shape>.yaml (generated at build time
+    from the template config/planning_scene.yaml) to move_group's planning scene, then exits.
+    MoveIt's phantom is a mesh of the shape given by phantom_shape, scaled by
+    moveit_phantom_scale (0.95, in config/synthetic_surface.yaml), so the cloud lies on top of it.
+    The node only changes the planning scene and never moves the robot,
   - scan_path_executor (with start_scan_executor:=true, the default): plans a path through the
     probe_tip poses on /scan/path_poses when /scan/plan is called, and moves the robot only when
     /scan/execute is called. Parameters come from config/scan_path_executor.yaml,
@@ -50,9 +53,12 @@ Left out compared with franka_moveit_config/launch/sim_moveit.launch.py:
 Differences of rviz/probe_moveit.rviz from franka_moveit_config/rviz/moveit.rviz (RViz files
 cannot hold comments): the MotionPlanning display is Enabled true, and its Planning Group is
 panda_probe; a PointCloud2 display named SurfaceCloud shows /scan/surface_cloud (Reliable,
-Transient Local, flat orange squares of 2 mm); and Scene Alpha is 0.3 instead of 0.9 in the
-PlanningScene and MotionPlanning displays, so that MoveIt's phantom box does not hide the cloud.
-Nothing else changed.
+Transient Local, flat orange squares of 4 mm); and Scene Alpha is 0.3 instead of 0.9 in the
+PlanningScene and MotionPlanning displays, so that MoveIt's phantom does not hide the cloud.
+Nothing else changed. Why 4 mm squares: the cloud has points every 2 mm with 1 mm noise, and
+RViz's Publish Point hits a point only if the click is on a square. With squares of 2 mm about a
+third of the clicks (32 %, seen from above) pass between them and hit MoveIt's body below the
+cloud; with squares of 4 mm it is 0.3 %.
 """
 
 import os
@@ -102,15 +108,17 @@ def probe_sim_moveit_file_paths() -> dict:
             bringup_share, 'config', 'probe_moveit_sim_controllers.yaml'),
         'ompl_planning_config': os.path.join(franka_moveit_share, 'config', 'ompl_planning.yaml'),
         'rviz_config': os.path.join(bringup_share, 'rviz', 'probe_moveit.rviz'),
-        'planning_scene_config': os.path.join(bringup_share, 'config', 'planning_scene.yaml'),
         'scan_executor_config': os.path.join(bringup_share, 'config', 'scan_path_executor.yaml'),
         'synthetic_surface_config': os.path.join(
             bringup_share, 'config', 'synthetic_surface.yaml'),
     }
     # One MuJoCo scene per phantom shape: probe scene plus phantom (generated at build time).
+    # One MoveIt planning scene per shape: the table and a mesh phantom (also generated).
     for shape in PHANTOM_SHAPES:
         paths[f'mujoco_scene_{shape}'] = os.path.join(
             bringup_share, 'mujoco', f'scene_phantom_{shape}.xml')
+        paths[f'planning_scene_{shape}'] = os.path.join(
+            bringup_share, 'planning_scenes', f'planning_scene_{shape}.yaml')
     return paths
 
 
@@ -174,8 +182,9 @@ def generate_launch_description() -> LaunchDescription:
         description='Start the MuJoCo simulation running instead of paused.')
     declare_load_planning_scene = DeclareLaunchArgument(
         'load_planning_scene', default_value='true',
-        description="Add the table and phantom from config/planning_scene.yaml to MoveIt's "
-                    'planning scene.')
+        description='Add the table and the phantom (a mesh of the shape phantom_shape, scaled by '
+                    'moveit_phantom_scale) from planning_scenes/planning_scene_<shape>.yaml to '
+                    "MoveIt's planning scene.")
     declare_load_multi_mode_controller = DeclareLaunchArgument(
         'load_multi_mode_controller', default_value='false',
         description='Also load multi_mode_controller (inactive), for switching to impedance '
@@ -186,8 +195,9 @@ def generate_launch_description() -> LaunchDescription:
                     'is called.')
     declare_phantom_shape = DeclareLaunchArgument(
         'phantom_shape', default_value=DEFAULT_PHANTOM_SHAPE, choices=list(PHANTOM_SHAPES),
-        description='Shape of the synthetic phantom: MuJoCo shows it and the point cloud on '
-                    '/scan/surface_cloud follows it.')
+        description='Shape of the synthetic phantom: MuJoCo shows it, the point cloud on '
+                    "/scan/surface_cloud follows it, and MoveIt's phantom has this shape "
+                    '(scaled to moveit_phantom_scale).')
 
     # Read all YAML files now: a missing file stops the launch here with its path in the message.
     kinematics_yaml = load_yaml_file(paths['kinematics_config'])
@@ -195,12 +205,14 @@ def generate_launch_description() -> LaunchDescription:
     moveit_controllers_yaml = load_yaml_file(paths['moveit_controllers_config'])
     ompl_planning_yaml = load_yaml_file(paths['ompl_planning_config'])
     load_yaml_file(paths['sim_controllers_config'])  # only checked here, MuJoCo reads it itself
-    load_yaml_file(paths['planning_scene_config'])  # only checked here, the node reads it itself
+    for shape in PHANTOM_SHAPES:  # only checked here, the node reads the chosen one itself
+        load_yaml_file(paths[f'planning_scene_{shape}'])
     load_yaml_file(paths['scan_executor_config'])  # only checked here, the node reads it itself
     load_yaml_file(paths['synthetic_surface_config'])  # only checked here, node reads it itself
 
-    # Folder of the generated phantom scenes (the same for every shape).
+    # Folders of the generated phantom scenes (the same for every shape).
     mujoco_scene_directory = os.path.dirname(paths[f'mujoco_scene_{DEFAULT_PHANTOM_SHAPE}'])
+    planning_scene_directory = os.path.dirname(paths[f'planning_scene_{DEFAULT_PHANTOM_SHAPE}'])
 
     # MuJoCo server: Franka's XML launch file, reused unchanged. The plugin config makes MuJoCo
     # load ros2_control with namespace '' and read robot_description from the node
@@ -308,12 +320,20 @@ def generate_launch_description() -> LaunchDescription:
         ])
 
     # One-shot node: waits for move_group's services, adds the table and phantom, then exits.
+    # The scene file follows the launch argument phantom_shape, like the MuJoCo scene above: a
+    # list of strings and substitutions is joined to one string when the launch runs:
+    # <folder>/planning_scene_ + <shape> + .yaml. The file names its STL mesh relative to itself.
     planning_scene_publisher = Node(
         package='ultrasound_scan_execution',
         executable='planning_scene_publisher',
         name='planning_scene_publisher',
         output='screen',
-        parameters=[{'scene_file': paths['planning_scene_config']}, use_sim_time],
+        parameters=[
+            {'scene_file': [
+                os.path.join(planning_scene_directory, 'planning_scene_'),
+                LaunchConfiguration('phantom_shape'),
+                '.yaml']},
+            use_sim_time],
         condition=IfCondition(LaunchConfiguration('load_planning_scene')))
 
     # Scan path executor: MoveGroupInterface inside the node reads the robot description, the SRDF

@@ -28,6 +28,7 @@
 #include <string>
 #include <vector>
 
+#include "geometry_msgs/msg/point.hpp"
 #include "moveit_msgs/msg/planning_scene.hpp"
 #include "moveit_msgs/msg/planning_scene_components.hpp"
 #include "moveit_msgs/srv/apply_planning_scene.hpp"
@@ -94,23 +95,30 @@ typename ServiceT::Response::SharedPtr call_move_group_service(
   return pending_response.get();
 }
 
-/// Log one info line for an object that was added: id, size, position, frame, contact links.
+/// Log one info line for an object that was added: id, shape, position, frame, contact links.
+/// The position comes from the mesh pose for a mesh and from the primitive pose for a box (a
+/// mesh object has no primitives, so primitives.front() must not be read for it).
 void log_added_object(
   const rclcpp::Logger & logger,
   const ultrasound_scan_execution::SceneObjectFromFile & scene_object)
 {
   const auto & collision_object = scene_object.collision_object;
-  const auto & dimensions = collision_object.primitives.front().dimensions;
-  const auto & position = collision_object.primitive_poses.front().position;
+  geometry_msgs::msg::Point position;  // stays (0, 0, 0) for an object without any pose
+  if (!collision_object.mesh_poses.empty()) {
+    position = collision_object.mesh_poses.front().position;
+  } else if (!collision_object.primitive_poses.empty()) {
+    position = collision_object.primitive_poses.front().position;
+  }
   std::string contact_links;
   for (const std::string & link_name : scene_object.allowed_contact_links) {
     contact_links += (contact_links.empty() ? "" : ", ") + link_name;
   }
   RCLCPP_INFO(
     logger,
-    "Added '%s': size %.3f x %.3f x %.3f m, position (%.3f, %.3f, %.3f) m in frame %s, "
+    "Added '%s': %s, position (%.3f, %.3f, %.3f) m in frame %s, "
     "allowed contact links: [%s]",
-    collision_object.id.c_str(), dimensions[0], dimensions[1], dimensions[2],
+    collision_object.id.c_str(),
+    ultrasound_scan_execution::describe_shape(collision_object).c_str(),
     position.x, position.y, position.z, collision_object.header.frame_id.c_str(),
     contact_links.c_str());
 }

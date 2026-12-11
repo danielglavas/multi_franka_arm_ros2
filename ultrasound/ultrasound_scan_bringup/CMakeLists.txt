@@ -13,7 +13,7 @@
 # limitations under the License.
 
 # Build file of ultrasound_scan_bringup: installs the launch files, generates the MuJoCo phantom
-# scenes, and runs the launch file and scene tests.
+# scenes and MoveIt's phantom meshes and planning scenes, and runs the launch file and scene tests.
 cmake_minimum_required(VERSION 3.8)
 project(ultrasound_scan_bringup)
 
@@ -36,31 +36,43 @@ set(PHANTOM_SCENE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/mujoco")
 set(PHANTOM_GENERATOR_SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/scripts/generate_phantom_scenes.py")
 set(SYNTHETIC_SURFACE_YAML "${CMAKE_CURRENT_SOURCE_DIR}/config/synthetic_surface.yaml")
 set(PHANTOM_SHAPES plane cylinder ellipsoid_cap arched_block)
+# MoveIt's phantom: per shape a mesh phantom_<shape>.stl and a planning scene
+# planning_scene_<shape>.yaml, made from the template config/planning_scene.yaml. They end up in
+# share/ultrasound_scan_bringup/planning_scenes, where the launch file finds them.
+set(PLANNING_SCENE_TEMPLATE_YAML "${CMAKE_CURRENT_SOURCE_DIR}/config/planning_scene.yaml")
+set(PLANNING_SCENE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/planning_scenes")
 set(PHANTOM_SCENE_FILES "")
+set(PLANNING_SCENE_FILES "")
 foreach(PHANTOM_SHAPE ${PHANTOM_SHAPES})
   list(APPEND PHANTOM_SCENE_FILES "${PHANTOM_SCENE_DIRECTORY}/scene_phantom_${PHANTOM_SHAPE}.xml")
+  list(APPEND PLANNING_SCENE_FILES
+    "${PLANNING_SCENE_DIRECTORY}/phantom_${PHANTOM_SHAPE}.stl"
+    "${PLANNING_SCENE_DIRECTORY}/planning_scene_${PHANTOM_SHAPE}.yaml")
 endforeach()
 
-# DEPENDS lists every input, so a change to the script, the YAML or the probe model regenerates
-# the scenes.
+# DEPENDS lists every input, so a change to the script, the YAML files or the probe model
+# regenerates the scenes and meshes.
 add_custom_command(
-  OUTPUT ${PHANTOM_SCENE_FILES}
+  OUTPUT ${PHANTOM_SCENE_FILES} ${PLANNING_SCENE_FILES}
   COMMAND "${Python3_EXECUTABLE}" "${PHANTOM_GENERATOR_SCRIPT}"
     --config "${SYNTHETIC_SURFACE_YAML}"
     --scene "${PROBE_MUJOCO_DIRECTORY}/scene_probe.xml"
     --panda-model "${PROBE_MUJOCO_DIRECTORY}/panda_probe.xml"
     --output-dir "${PHANTOM_SCENE_DIRECTORY}"
+    --planning-scene "${PLANNING_SCENE_TEMPLATE_YAML}"
+    --planning-scene-output-dir "${PLANNING_SCENE_DIRECTORY}"
   DEPENDS
     "${PHANTOM_GENERATOR_SCRIPT}"
     "${SYNTHETIC_SURFACE_YAML}"
+    "${PLANNING_SCENE_TEMPLATE_YAML}"
     "${PROBE_MUJOCO_DIRECTORY}/scene_probe.xml"
     "${PROBE_MUJOCO_DIRECTORY}/panda_probe.xml"
-  COMMENT "Generating the MuJoCo scenes with the synthetic phantom"
+  COMMENT "Generating the MuJoCo scenes, MoveIt meshes and planning scenes of the phantom"
   VERBATIM
 )
-add_custom_target(phantom_scenes ALL DEPENDS ${PHANTOM_SCENE_FILES})
+add_custom_target(phantom_scenes ALL DEPENDS ${PHANTOM_SCENE_FILES} ${PLANNING_SCENE_FILES})
 install(
-  DIRECTORY "${PHANTOM_SCENE_DIRECTORY}"
+  DIRECTORY "${PHANTOM_SCENE_DIRECTORY}" "${PLANNING_SCENE_DIRECTORY}"
   DESTINATION share/${PROJECT_NAME}
 )
 

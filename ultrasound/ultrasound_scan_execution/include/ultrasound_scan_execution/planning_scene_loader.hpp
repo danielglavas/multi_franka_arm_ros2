@@ -35,17 +35,30 @@ struct SceneObjectFromFile
 };
 
 /// Read the scene YAML file at `scene_file_path` and return its objects in file order.
-/// Each CollisionObject has header.frame_id = the file's frame_id, id, one SolidPrimitive BOX
-/// with dimensions = size_m (metres), pose = position_m (metres) and orientation_xyzw
-/// (normalised), operation = ADD. Leaves header.stamp zero.
+/// Each CollisionObject has header.frame_id = the file's frame_id, id, operation = ADD, and
+/// pose = position_m (metres) with orientation_xyzw (normalised). Leaves header.stamp zero.
+///   shape box:  one SolidPrimitive BOX with dimensions = size_m (metres) and its pose in
+///               primitives / primitive_poses.
+///   shape mesh: one shape_msgs Mesh read from the binary STL file `mesh_file` (metres) and its
+///               pose in meshes / mesh_poses. position_m is where the mesh's own origin goes.
+///               A relative `mesh_file` starts from the folder of the scene file.
 /// Throws std::runtime_error on any problem; the message names the file, the object
 /// (index and id if known) and the key.
 std::vector<SceneObjectFromFile> load_scene_objects_from_yaml(const std::string & scene_file_path);
 
 /// Same, from YAML text instead of a file (used by the file version and by the tests).
 /// `source_name` is used in error messages in place of the file path.
+/// `mesh_directory` is the folder that a relative `mesh_file` starts from; an absolute
+/// `mesh_file` is used as it is. With an empty `mesh_directory` a relative path starts from the
+/// current working directory.
 std::vector<SceneObjectFromFile> parse_scene_objects_yaml(
-  const std::string & yaml_text, const std::string & source_name);
+  const std::string & yaml_text, const std::string & source_name,
+  const std::string & mesh_directory = "");
+
+/// Describe the shape of a collision object in one short text for the log, for example
+/// "box 1.200 x 1.200 x 0.750 m", or "mesh with 84 triangles, 0.181 x 0.247 x 0.119 m" (extent
+/// of the vertices along x, y and z), or "no shape" if it has neither a box nor a mesh.
+std::string describe_shape(const moveit_msgs::msg::CollisionObject & collision_object);
 
 /// Return `current_acm` with every (object id, allowed contact link) pair set to allowed.
 /// All other entries are kept unchanged.
