@@ -1,6 +1,6 @@
 # PLAN: robotic ultrasound scanning with Panda, MoveIt2 and 3D Slicer
 
-Last updated: 2026-12-11 (P2-T5.5 dropped)
+Last updated: 2026-12-11 (P3-T1 done)
 Thesis deadline: **2027-05-01**. Real robot is required.
 
 This file is the **only** place where progress is tracked. The other documents explain; they do
@@ -497,10 +497,37 @@ Goal: a list of poses can be planned and executed on the simulated robot with th
 Goal: clicking points on a surface produces a probe path that follows the surface, and the
 simulated robot executes it. The real camera later replaces only the point cloud source.
 
-- [ ] **P3-T1 Synthetic surface publisher** (code). Publishes a `PointCloud2` on
+- [x] **P3-T1 Synthetic surface publisher** (code). Publishes a `PointCloud2` on
   `/scan/surface_cloud` in frame `panda_link0`, sampled from analytic shapes (plane, cylinder
   roughly like a forearm, ellipsoid cap roughly like an abdomen) with configurable noise.
   Done when: the cloud shows in RViz at the same place as the phantom object in MuJoCo.
+  2026-12-11: started, ahead of schedule (the rest of Phase 2 waits for the lab); brief in
+  `docs/project/briefs/P3-T1.md`. Agreed with Daniel: MuJoCo gets a display-only phantom (it had
+  none), generated from the same YAML; launch argument `phantom_shape`. Fourth shape
+  `arched_block` is the default: the real phantom's top is a section of a cylinder of about 1 m
+  radius (Daniel's estimate), the arch spanning the 26 cm side.
+  Done 2026-12-11:
+  - Build succeeds; `ultrasound_scan_planning` 59 tests, `ultrasound_scan_bringup` 93 tests,
+    0 failures, 0 skipped.
+  - Test: for all four shapes the noise-free cloud and the MuJoCo phantom agree within 0.05 mm
+    (MuJoCo rays; the test fails if the phantom is moved by 1 cm).
+  - Daniel's run (`start_probe_moveit_sim`): the cloud in RViz matches the phantom in MuJoCo.
+  - Found: RViz's Publish Point hits MoveIt's phantom box instead of the cloud. Near the ends of
+    the arch, clicks gave z of about 0.125 m (the box top); the cloud is at 0.117 m there. Making
+    the box transparent does not help. Fixed by P3-T1.1, needed before P3-T4.
+- [~] **P3-T1.1 MoveIt phantom in the shape of the cloud** (code). Added 2026-12-11, Daniel's idea
+  after P3-T1's run. MoveIt's phantom becomes the shape chosen with `phantom_shape`, scaled to
+  0.95, so the cloud lies on top of it. Clicks then reach the cloud, and P3-T5's hovering probe
+  is not blocked by a box that fills space where the cylinder and ellipsoid have none.
+  Done when: tests pass; in the simulator, clicks near the ends of the arch give the z of the
+  cloud (about 0.117 m, not 0.125 m), and MoveIt still refuses a goal inside the phantom.
+  2026-12-11: approved by Daniel, to be done in a new session; no brief yet. Agreed: the build
+  script writes a scaled STL per shape and a planning scene file that uses it; the C++ loader
+  (`planning_scene_loader`) learns to load an STL; the launch file picks by `phantom_shape`; the
+  scale is a setting. The cloud and the MuJoCo phantom keep their true size.
+  - Calculated: scaled about the middle of the bottom face, 0.95 leaves 3.1 to 6.8 mm between
+    cloud and body, and at most 1 noisy point lies under it. 0.97 hides 57 of the cylinder's points.
+  - Drawback: MoveIt then sees the phantom 3 to 7 mm too small (see the note at P8-T5).
 - [ ] **P3-T2 Surface processing library** (code). Pure Python, no ROS imports: crop, downsample,
   normal estimation with consistent orientation.
   Done when: tests on the analytic shapes give a mean normal error below 5 degrees with 1 mm noise.
@@ -613,6 +640,8 @@ Outline. The simulation part (T1 to T4) needs no lab and may start earlier if Ph
 - [ ] **P8-T3 Tuning in simulation** (code/config): stiffness and offset against resulting force; force plot.
 - [ ] **P8-T4 Safety layer** (code): force limit, speed limit, workspace bounds, watchdog, each proven by a deliberate fault in simulation.
 - [ ] **P8-T5 Real robot on a rigid dummy, then the phantom** (lab): low stiffness first; force checked against a scale.
+  Note (2026-12-11, from P3-T1.1): before any real-robot scan, decide the scale of MoveIt's
+  phantom. At 0.95 MoveIt may plan a motion 3 to 7 mm into the real surface.
 - [ ] **P8-T6 Force regulation** (stretch).
 
 ## Phase 9: Integration, evaluation, segmentation (Mar 15 to Apr 3)
@@ -621,6 +650,12 @@ Outline. The simulation part (T1 to T4) needs no lab and may start earlier if Ph
 - [ ] **P9-T2 Experiment protocol and recording** (config): every run stores rosbag, Slicer scene, settings and git commit.
 - [ ] **P9-T3 Evaluation metrics** (code): see `ROADMAP.md`, "What the thesis measures".
 - [ ] **P9-T4 Segmentation of real volumes** (code).
+  - Possible subtask (added 2026-12-11 at Daniel's request): **try a newer Slicer**, only if
+    segmentation in Slicer 5.6.2 is not good enough. Download a ready-made Slicer (5.10 or newer;
+    5.12.4 was the newest on 2026-12-11) as a separate copy next to 5.6.2, not an upgrade: save the
+    reconstructed volume as `.nrrd` in 5.6.2 and open it there. Main gain: the nnInteractive
+    extension (click-based AI segmentation), which cannot run in 5.6.2 (needs Python 3.11+).
+    A newer Slicer is needed earlier only if SlicerROS2 v1.2 does not work with 5.6.2 (D14).
 - [ ] **P9-T5 Arm scan demonstration** (stretch, lab): only with supervisor approval and the P8-T4 limits proven.
 
 ## Phase 10: Writing and buffer (Apr 4 to May 1)
@@ -682,3 +717,6 @@ Never cut: R0, M-B, the safety layer P8-T4, the evaluation P9-T3.
   limits). Scan line now 0.84 mm RMS, 1.74 mm max tracking error.
 - 2026-12-11: P2-T5.5 (Pilz planner) dropped by Daniel: redundant since P2-T4 addendum B, and
   stop-and-go does not need it. Reasons at the task.
+- 2026-12-11: Phase 3 started early. P3-T1 done; `synthetic_surface_publisher` publishes
+  `/scan/surface_cloud`, and MuJoCo shows the same shape. Added P3-T1.1 (MoveIt's phantom in the
+  shape of the cloud), because its box catches the clicks meant for the cloud.

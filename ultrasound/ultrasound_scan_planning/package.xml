@@ -1,6 +1,6 @@
 <?xml version="1.0"?>
 <?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
-<!-- Package manifest of ultrasound_scan_planning: surface processing and path generation (so far only the probe pose publisher). -->
+<!-- Package manifest of ultrasound_scan_planning: surface processing and path generation (so far the probe pose publisher and the synthetic surface publisher). -->
 <package format="3">
   <name>ultrasound_scan_planning</name>
   <version>0.0.0</version>
@@ -12,6 +12,11 @@
   <exec_depend>rclpy</exec_depend>
   <exec_depend>tf2_ros_py</exec_depend>
   <exec_depend>geometry_msgs</exec_depend>
+  <!-- Synthetic surface publisher: numpy for the shapes, the point cloud message and its helper module. -->
+  <exec_depend>python3-numpy</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
+  <exec_depend>sensor_msgs_py</exec_depend>
+  <exec_depend>std_msgs</exec_depend>
 
   <test_depend>ament_copyright</test_depend>
   <test_depend>ament_flake8</test_depend>

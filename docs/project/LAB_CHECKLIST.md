@@ -119,6 +119,8 @@ The Telemed MicrUs Pro-L40S is a USB probe with the electronics inside: there is
   Sun Nuclear (CIRS) Triple Modality 3D Abdominal Phantom, Model 057A (lab). 26 x 19 x 12.5 cm,
   5 kg. Liver with six lesions, portal vein, two partial kidneys with one lesion each, partial
   lung, aorta, vena cava, spine, six ribs, in a muscle and fat layer; Zerdine gel (doc).
+  Top surface: section of a cylinder, radius about 1 m (Daniel's estimate, 2026-12-11). The arch
+  spans the 26 cm side; along the 19 cm side the top is straight (Daniel). Open: measured radius.
 - [ ] Is ground truth available (datasheet dimensions, a CT or MR scan of the phantom)?
   open: the datasheet shows CT and MR images but does not say that data is supplied.
 - [ ] What may be put on it (gel, water)? Cleaning rules?

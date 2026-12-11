@@ -27,6 +27,7 @@ from launch import LaunchContext, LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
 from launch.conditions import IfCondition
 from launch.substitutions import TextSubstitution
+from launch.utilities import normalize_to_list_of_substitutions
 from launch_ros.actions import Node
 from launch_ros.descriptions import ParameterFile
 import pytest
@@ -119,28 +120,53 @@ def test_file_paths_exist(launch_module):
     """Every file the launch file uses exists."""
     paths = launch_module.probe_sim_moveit_file_paths()
     assert set(paths) == {
-        'robot_xacro', 'mujoco_scene', 'mujoco_server_launch', 'srdf_xacro', 'kinematics_config',
+        'robot_xacro', 'mujoco_scene_arched_block', 'mujoco_scene_plane', 'mujoco_scene_cylinder',
+        'mujoco_scene_ellipsoid_cap', 'mujoco_server_launch', 'srdf_xacro', 'kinematics_config',
         'moveit_controllers_config', 'sim_controllers_config', 'ompl_planning_config',
-        'rviz_config', 'planning_scene_config', 'scan_executor_config', 'joint_limits_config'}
+        'rviz_config', 'planning_scene_config', 'scan_executor_config', 'joint_limits_config',
+        'synthetic_surface_config'}
     for key, path in paths.items():
         assert Path(path).is_file(), f'{key}: {path} is not a file'
 
 
 def test_launch_arguments_and_defaults(description):
-    """The five launch arguments exist with their default values; one MuJoCo include exists."""
+    """The six launch arguments exist with their default values; one MuJoCo include exists."""
     assert isinstance(description, LaunchDescription)
     arguments = {entity.name: entity for entity in description.entities
                  if isinstance(entity, DeclareLaunchArgument)}
     assert set(arguments) == {
         'use_rviz', 'unpause', 'load_multi_mode_controller', 'load_planning_scene',
-        'start_scan_executor'}
+        'start_scan_executor', 'phantom_shape'}
     defaults = {name: argument.default_value[0].perform(None)
                 for name, argument in arguments.items()}
     assert defaults == {'use_rviz': 'true', 'unpause': 'false',
                         'load_multi_mode_controller': 'false', 'load_planning_scene': 'true',
-                        'start_scan_executor': 'true'}
+                        'start_scan_executor': 'true', 'phantom_shape': 'arched_block'}
     includes = [e for e in description.entities if isinstance(e, IncludeLaunchDescription)]
     assert len(includes) == 1
+
+
+def test_phantom_shape_argument_default_and_choices(description):
+    """phantom_shape offers the four shapes, and its default is the shape in the YAML."""
+    arguments = {entity.name: entity for entity in description.entities
+                 if isinstance(entity, DeclareLaunchArgument)}
+    phantom_shape = arguments['phantom_shape']
+    assert sorted(phantom_shape.choices) == ['arched_block', 'cylinder', 'ellipsoid_cap', 'plane']
+    yaml_shape = load_synthetic_surface_parameters()['shape']
+    assert phantom_shape.default_value[0].perform(None) == yaml_shape
+
+
+def test_modelfile_follows_phantom_shape_and_exists(description):
+    """The MuJoCo include's modelfile is scene_phantom_<shape>.xml, an existing file per shape."""
+    include = next(e for e in description.entities if isinstance(e, IncludeLaunchDescription))
+    # The launch file gives a list of strings and substitutions; normalise it to substitutions.
+    modelfile = normalize_to_list_of_substitutions(dict(include.launch_arguments)['modelfile'])
+    for shape in ('arched_block', 'plane', 'cylinder', 'ellipsoid_cap'):
+        context = LaunchContext()
+        context.launch_configurations['phantom_shape'] = shape
+        resolved = ''.join(part.perform(context) for part in modelfile)
+        assert Path(resolved).name == f'scene_phantom_{shape}.xml'
+        assert Path(resolved).is_file(), f'{resolved} does not exist'
 
 
 def test_spawners(description):
@@ -291,6 +317,79 @@ def test_rviz_config_motion_planning_display(launch_module):
     assert len(motion_planning) == 1
     assert motion_planning[0]['Enabled'] is True
     assert motion_planning[0]['Planning Request']['Planning Group'] == 'panda_probe'
+
+
+def load_synthetic_surface_parameters() -> dict:
+    """Return the parameters of the synthetic_surface_publisher node from its installed YAML."""
+    yaml_path = Path(get_package_share_directory('ultrasound_scan_bringup')) / 'config' / \
+        'synthetic_surface.yaml'
+    with open(yaml_path, encoding='utf-8') as yaml_file:
+        return yaml.safe_load(yaml_file)['synthetic_surface_publisher']['ros__parameters']
+
+
+def test_synthetic_surface_publisher_node(description, launch_module):
+    """One publisher node: the YAML first, then shape from phantom_shape, then sim time."""
+    publishers = find_nodes(description, 'ultrasound_scan_planning', 'synthetic_surface_publisher')
+    assert len(publishers) == 1
+    publisher = publishers[0]
+    assert publisher._Node__node_name == 'synthetic_surface_publisher'
+
+    # The YAML file is the installed config/synthetic_surface.yaml and it exists.
+    expected_path = launch_module.probe_sim_moveit_file_paths()['synthetic_surface_config']
+    assert node_parameter_file_paths(publisher) == [expected_path]
+    assert Path(expected_path).as_posix().endswith('config/synthetic_surface.yaml')
+
+    # Later entries override earlier ones, so the order must be: YAML file, shape, sim time.
+    entries = publisher._Node__parameters
+    assert isinstance(entries[0], ParameterFile)
+    assert isinstance(entries[1], dict) and isinstance(entries[2], dict)
+    parameters = flatten_node_parameters(publisher)
+    assert parameters['use_sim_time'] is True
+    assert list(flatten_node_parameters_of_entry(entries[1])) == ['shape']
+    assert list(flatten_node_parameters_of_entry(entries[2])) == ['use_sim_time']
+
+    # `shape` is the launch argument phantom_shape: resolve it for two values.
+    shape_value = parameters['shape']
+    for shape in ('plane', 'cylinder'):
+        context = LaunchContext()
+        context.launch_configurations['phantom_shape'] = shape
+        assert ''.join(part.perform(context) for part in shape_value) == shape
+
+
+def flatten_node_parameters_of_entry(parameter_dict) -> dict:
+    """Return one parameter dictionary of a Node with its names joined to plain strings."""
+    return {''.join(part.text for part in name_parts): value
+            for name_parts, value in parameter_dict.items()}
+
+
+def test_rviz_config_surface_cloud_display_and_scene_alpha(launch_module):
+    """The RViz config shows /scan/surface_cloud (Transient Local); the scene alpha is low."""
+    rviz_path = launch_module.probe_sim_moveit_file_paths()['rviz_config']
+    with open(rviz_path, encoding='utf-8') as rviz_file:
+        rviz_config = yaml.safe_load(rviz_file)
+    displays = rviz_config['Visualization Manager']['Displays']
+
+    clouds = [display for display in displays
+              if display.get('Class') == 'rviz_default_plugins/PointCloud2']
+    assert [cloud['Name'] for cloud in clouds] == ['SurfaceCloud']
+    cloud = clouds[0]
+    assert cloud['Enabled'] is True
+    assert cloud['Topic']['Value'] == '/scan/surface_cloud'
+    assert cloud['Topic']['Durability Policy'] == 'Transient Local'
+    assert cloud['Topic']['Reliability Policy'] == 'Reliable'
+    assert cloud['Style'] == 'Flat Squares'
+    assert cloud['Size (m)'] == pytest.approx(0.002, abs=1e-12)
+    assert cloud['Color Transformer'] == 'FlatColor'
+    assert cloud['Selectable'] is True
+
+    # MoveIt's phantom box would hide the cloud at the old alpha 0.9, in both displays.
+    scene_alphas = {display['Class']: display['Scene Geometry']['Scene Alpha']
+                    for display in displays
+                    if display.get('Class') in ('moveit_rviz_plugin/PlanningScene',
+                                                'moveit_rviz_plugin/MotionPlanning')}
+    assert set(scene_alphas) == {'moveit_rviz_plugin/PlanningScene',
+                                 'moveit_rviz_plugin/MotionPlanning'}
+    assert all(alpha <= 0.5 for alpha in scene_alphas.values()), scene_alphas
 
 
 def test_missing_yaml_file_names_its_path(launch_module, tmp_path):

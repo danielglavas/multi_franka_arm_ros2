@@ -12,7 +12,11 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Install script of ultrasound_scan_planning (registers the probe_pose_publisher node)."""
+"""
+Install script of ultrasound_scan_planning.
+
+It registers the nodes probe_pose_publisher and synthetic_surface_publisher.
+"""
 
 from setuptools import find_packages, setup
 
@@ -41,6 +45,8 @@ setup(
         'console_scripts': [
             'probe_pose_publisher = '
             'ultrasound_scan_planning.probe_pose_publisher:main',
+            'synthetic_surface_publisher = '
+            'ultrasound_scan_planning.synthetic_surface_publisher:main',
         ],
     },
 )

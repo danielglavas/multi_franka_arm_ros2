@@ -10,6 +10,11 @@
 
   <buildtool_depend>ament_cmake</buildtool_depend>
 
+  <!-- Needed at build time too: the build generates the MuJoCo phantom scenes from this package's
+       MuJoCo model. The `mujoco` Python package is not listed (ARCHITECTURE.md section 8). -->
+  <depend>ultrasound_probe_description</depend>
+  <build_depend>python3-yaml</build_depend>
+
   <exec_depend>launch</exec_depend>
   <exec_depend>launch_ros</exec_depend>
   <exec_depend>launch_xml</exec_depend>
@@ -19,7 +24,6 @@
   <exec_depend>rviz2</exec_depend>
   <exec_depend>franka_bringup</exec_depend>
   <exec_depend>franka_description</exec_depend>
-  <exec_depend>ultrasound_probe_description</exec_depend>
   <exec_depend>franka_moveit_config</exec_depend>
   <exec_depend>moveit_ros_move_group</exec_depend>
   <exec_depend>moveit_kinematics</exec_depend>
@@ -27,6 +31,7 @@
   <exec_depend>moveit_simple_controller_manager</exec_depend>
   <exec_depend>moveit_ros_visualization</exec_depend>
   <exec_depend>ultrasound_scan_execution</exec_depend>
+  <exec_depend>ultrasound_scan_planning</exec_depend>
   <exec_depend>joint_trajectory_controller</exec_depend>
   <exec_depend>joint_state_broadcaster</exec_depend>
   <exec_depend>franka_robot_state_broadcaster</exec_depend>
@@ -37,6 +42,7 @@
   <test_depend>launch</test_depend>
   <test_depend>launch_ros</test_depend>
   <test_depend>python3-yaml</test_depend>
+  <test_depend>python3-numpy</test_depend>
   <test_depend>xacro</test_depend>
   <test_depend>ament_lint_auto</test_depend>
   <test_depend>ament_lint_common</test_depend>

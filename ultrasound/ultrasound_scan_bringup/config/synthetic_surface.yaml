@@ -1,0 +1,26 @@
+# Parameters of the node synthetic_surface_publisher (package ultrasound_scan_planning), which
+# stands in for the 3D camera and publishes a point cloud of a known shape on /scan/surface_cloud.
+#
+# This file is ALSO read by scripts/generate_phantom_scenes.py at build time, which writes the
+# MuJoCo scenes scene_phantom_<shape>.xml with a phantom of the same shape and place. So the cloud
+# in RViz and the phantom in MuJoCo come from the same numbers. Change a value here, rebuild
+# ultrasound_scan_bringup, and both follow.
+#
+# The values repeat the defaults of DEFAULT_PARAMETERS in synthetic_surface_publisher.py; a test
+# checks that both are equal. Units: metres and degrees. All positions are in `frame_id`.
+synthetic_surface_publisher:
+  ros__parameters:
+    frame_id: panda_link0           # frame of the cloud
+    shape: arched_block             # plane, cylinder, ellipsoid_cap or arched_block
+    base_center_m: [0.5, 0.0, 0.0]  # middle of the phantom's bottom face, in frame_id [m]
+    phantom_size_m: [0.19, 0.26, 0.125]  # full size x, y, z of the block (CIRS 057A) [m]
+    arch_radius_m: 1.0              # radius of the arched top (Daniel's estimate) [m]
+    arch_ridge_axis: x              # x or y: the axis the straight lines of the arch run along;
+                                    # the arch spans the long side (y), so its straight lines
+                                    # run along x, the short side (Daniel, 2026-12-11)
+    cylinder_radius_m: 0.04         # forearm-like cylinder [m]
+    cylinder_length_m: 0.25         # along y [m]
+    max_slope_deg: 60.0             # points where the surface is steeper are left out [deg]
+    point_spacing_m: 0.002          # grid spacing in x and y [m]
+    noise_std_m: 0.001              # standard deviation of the noise per axis [m]
+    random_seed: 0                  # same seed, same noise

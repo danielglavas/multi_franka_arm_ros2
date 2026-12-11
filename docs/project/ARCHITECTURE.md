@@ -212,8 +212,8 @@ PhantomToBase              pose of the ground-truth phantom volume (synthetic ex
     Otherwise sim and real robot control different points (P5-T1).
   - In sim, `F_T_EE`, `F_T_NE`, `NE_T_EE`, `EE_T_K`, `O_T_EE_d` and `O_T_EE_c` in the robot state
     stay zero; only `q`, `dq`, `tau_J`, `tau_ext_hat_filtered`, `O_F_ext_hat_K` and `O_T_EE` are filled.
-- **Test requirement: MuJoCo Python package 3.2.x** (only for `test_mujoco_model.py`):
-  `sudo apt install python3-pip`, then `python3 -m pip install --user mujoco==3.2.0`. It bundles
+- **Test requirement: MuJoCo Python package 3.2.x** (only for `test_mujoco_model.py` and
+  `test_phantom_scenes.py`): `sudo apt install python3-pip`, then `python3 -m pip install --user mujoco==3.2.0`. It bundles
   its own copy of the MuJoCo library and does not clash with the C library in
   `~/Libraries/mujoco-3.2.0` that the simulation uses. Not in `package.xml`: rosdep's key
   `python3-mujoco-pip` cannot pin the version (and installs with `sudo pip -U`, not verified).
@@ -316,8 +316,22 @@ PhantomToBase              pose of the ground-truth phantom volume (synthetic ex
       jitter between 10 and about 40 ms.
   - Launch arguments: `use_rviz` (default `true`), `unpause` (`false`),
     `load_multi_mode_controller` (`false`), `load_planning_scene` (`true`),
-    `start_scan_executor` (`true`; the node moves nothing until `/scan/execute`). Every node
+    `start_scan_executor` (`true`; the node moves nothing until `/scan/execute`),
+    `phantom_shape` (`arched_block`; also `plane`, `cylinder`, `ellipsoid_cap`). Every node
     uses sim time.
+  - Synthetic surface and phantom (P3-T1): `config/synthetic_surface.yaml` (in
+    `ultrasound_scan_bringup`) is the one source for both. The node `synthetic_surface_publisher`
+    reads it and publishes `/scan/surface_cloud` once (transient local). At build time
+    `scripts/generate_phantom_scenes.py` reads it and writes
+    `mujoco/scene_phantom_<shape>.xml`: the probe scene plus a phantom of that shape, display
+    only (no contact until Phase 8). `phantom_shape` picks the scene and the cloud together.
+    - The MuJoCo body `phantom` has the pose of `panda_link0`, so its geom is placed in
+      `panda_link0` coordinates (the world is turned by 180 degrees, see above).
+    - `test_phantom_scenes.py` casts MuJoCo rays at the phantom from above every noise-free cloud
+      point: cloud and phantom agree within 0.05 mm.
+    - MoveIt's phantom stays the box of `planning_scene.yaml`; a test checks that every cloud
+      lies inside it. RViz draws it at Scene Alpha 0.3, so the cloud inside it is visible, but
+      Publish Point still hits the box and not the cloud (P3-T1.1 changes this).
 - Launch files take the mode as an argument where possible, so the same nodes run on both.
 - Free-space motion uses MoveIt2 with a joint trajectory controller. Contact scanning uses an
   impedance controller (D7). Switching between them is a controller switch, done by the executor.
