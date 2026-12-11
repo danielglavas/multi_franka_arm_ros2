@@ -264,7 +264,7 @@ PhantomToBase              pose of the ground-truth phantom volume (synthetic ex
       `ready_tolerance_rad` = 0.01 rad), (2) joint target = IK of pose 0 seeded from `ready`, so
       every scan reaches pose 0 in the same arm configuration (checked 2026-12-10), (3) Cartesian
       path through poses 1..N-1 (`cartesian_step_m` 0.005 m, `jump_threshold` 5.0). Parts 1 and
-      2 are planned with OMPL (RRTConnect); P2-T5.5 compares Pilz.
+      2 are planned with OMPL (RRTConnect). The Pilz planner was considered and dropped (P2-T5.5).
     - Refused: Cartesian fraction below `minimum_path_fraction` (1.0; the message names the
       first unreached pose), any trajectory faster than `max_velocity_scaling` (0.1) times the
       URDF joint velocity limit plus `velocity_guard_margin` (5 %), plan or execute while a
@@ -286,8 +286,7 @@ PhantomToBase              pose of the ground-truth phantom volume (synthetic ex
       0.1 s). Between them the JTC's spline interpolation reaches up to 1.36× (3.4 % of the
       hardware limit). Accepted. In 2.5.10 only the OMPL pipeline reads `move_group.resample_dt`;
       the Cartesian path service always uses 0.1 s.
-    - Pilz (P2-T5.5) reads the same namespace. The real-robot MoveIt launch (P2-R0) must load
-      this file as well.
+    - The real-robot MoveIt launch (P2-R0) must load this file as well.
     - Threads: a multi-threaded executor (4 threads) with callback groups poses + plan
       (mutually exclusive), execute (reentrant, so a second call is refused at once), abort
       (own group). `MoveGroupInterface` is not thread-safe; the gate (`ScanPlanGate`) keeps

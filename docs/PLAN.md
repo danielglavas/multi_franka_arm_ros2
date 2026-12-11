@@ -1,6 +1,6 @@
 # PLAN: robotic ultrasound scanning with Panda, MoveIt2 and 3D Slicer
 
-Last updated: 2026-12-10 (P2-T5 done)
+Last updated: 2026-12-11 (P2-T5.5 dropped)
 Thesis deadline: **2027-05-01**. Real robot is required.
 
 This file is the **only** place where progress is tracked. The other documents explain; they do
@@ -399,11 +399,11 @@ Goal: a list of poses can be planned and executed on the simulated robot with th
     only, nothing for the arm's inertia.
   - Found: the scan starts about 70 ms after the approach ends, while about 1.4 mm of the
     approach error is still there (below 0.1 mm only after 475 ms). The executor does not wait
-    for the arm to settle; relevant for P8 (contact scan) and to note for P2-T5.5.
+    for the arm to settle; relevant for P8 (contact scan) and for stop-and-go (D11).
   - Controller state samples: median 10 ms, but 24 % of the intervals are 11 to 26 ms (max 39 ms).
   - Found: while recording, `ros2 topic pub --once` reached only the recorder, so the executor
     missed the poses (it waits for one subscriber; the topic is volatile). Send poses with
-    `--once -w 2` while recording (brief and ARCHITECTURE.md section 8). Also for P2-T5.5.
+    `--once -w 2` while recording (brief and ARCHITECTURE.md section 8).
   - Experiment, scaling 0.2 instead of 0.1 (table in the brief): the scan line took 1.283 s
     instead of 1.781 s; position error RMS 1.97 mm instead of 1.26 mm; maximum unchanged at
     3.04 mm.
@@ -413,8 +413,8 @@ Goal: a list of poses can be planned and executed on the simulated robot with th
     accelerated about 10 times harder than the 0.1 setting says. Fixed by P2-T5.1.
 - [x] **P2-T5.1 Joint acceleration limits** (code + config). Added 2026-12-10 after P2-T5's
   finding, at Daniel's request. Give MoveIt joint acceleration limits
-  (`robot_description_planning.joint_limits`), so `max_acceleration_scaling` takes effect. Pilz
-  (P2-T5.5) needs the same limits. Needed before P2-R0, so the real robot really moves gently.
+  (`robot_description_planning.joint_limits`), so `max_acceleration_scaling` takes effect.
+  Needed before P2-R0, so the real robot really moves gently.
   Done when: tests pass; in a recorded sim run, move_group no longer warns "Joint acceleration
   limits are not defined", and the commanded joint accelerations stay within 0.1 times the new
   limits at MoveIt's trajectory waypoints. (Amended with Daniel after the run: between the
@@ -443,21 +443,38 @@ Goal: a list of poses can be planned and executed on the simulated robot with th
     | scan line | 2.040 | 0.839 / 1.744 | 0.218 / 0.349 |
 
     Line deviation of the scan line, RMS / max: commanded 0.013 / 0.030 mm, actual 0.240 / 0.774 mm.
-- [ ] **P2-T5.5 Pilz planner and comparison** (code + config). Added 2026-12-10 at Daniel's
+- [-] **P2-T5.5 Pilz planner and comparison** (code + config). Added 2026-12-10 at Daniel's
   request, after P2-T4's sim run showed that RRTConnect (OMPL) plans a different arm motion each
   time. Pilz (`pilz_industrial_motion_planner`) plans deterministically: PTP (point-to-point in
   joint space) for the moves to `ready` and to pose 0, LIN (straight line) for the scan path.
   Comes after P2-T5 so its tracking error script can compare both.
-  - Needs `sudo apt install ros-humble-pilz-industrial-motion-planner` (2.5.10 available on
-    2026-12-10, not installed; on the lab PC too, P2-T6).
-  - Pilz needs joint acceleration limits and Cartesian limits, which are not set yet (P2-T2: MoveIt
-    falls back to 1 rad/s²) **(verify which files Pilz reads in 2.5.10)**.
+  - Needs the apt package `ros-humble-pilz-industrial-motion-planner` (on the laptop since
+    2026-12-11; not needed on the lab PC, as the task is dropped).
+  - Pilz reads its limits from `robot_description_planning` (checked in the 2.5.10 source): the
+    joint limits of P2-T5.1, plus `cartesian_limits` for LIN, which are not set.
   - `scan_path_executor` gets a parameter to choose the planner per part; OMPL stays the default
     until the comparison is done.
   Done when: the same reachable pose list is planned and executed 5 times with each planner from
   different start states, and for each planner this file has: tracking error (P2-T5),
   durations of the parts, and the joint configuration reached at pose 0 (spread over the runs).
   Daniel then decides which planner is the default.
+  Dropped 2026-12-11 by Daniel, before any brief or code. Pilz was never run; its numbers below
+  are calculated from the 2.5.10 source and the P2-T5.1 bag.
+  - Approach, OMPL instead of PTP: since P2-T4 addendum B the IK of pose 0 is seeded from `ready`
+    and OMPL gets it as a joint target, so the arm configuration at pose 0 no longer varies (six
+    plans: same configuration, 3.9 s each). OMPL already moves almost directly (4.86 s measured,
+    PTP 4.87 s calculated) and can plan around obstacles, where PTP fails. Little tested: moves
+    to `ready` from unusual positions or around obstacles.
+  - Scan, Cartesian path instead of LIN: both follow a surface in small straight steps, but LIN
+    stops at every pose (20 cm in 5 mm steps: about 12 s flat, 50 s on a 40 mm radius). P8 is
+    proposed to use impedance control (D7), which needs neither.
+  - Stop-and-go (D11, still open) does not need Pilz: plan one Cartesian path per pose, let the
+    arm settle, take the image. Settling and imaging, which Pilz does not cover, take most of
+    the time.
+  - Cost avoided: launch and executor changes, tests, an install on the lab PC, ten comparison
+    runs and a second mode to maintain on the real robot.
+  - Revisit if OMPL makes strange or failed approaches. The package is installed on the laptop
+    (2.5.10) and can stay: nothing loads it.
 - [ ] **P2-T6 Workspace on the lab PC** (config, Daniel). The robot is controlled by a separate
   Ubuntu lab PC, not this laptop. Record its Ubuntu and ROS version and kernel (realtime or not),
   then install and build this workspace there (libfranka 0.9.2, MuJoCo 3.2.0, Eigen 3.3.9 as on
@@ -590,9 +607,9 @@ Outline. The simulation part (T1 to T4) needs no lab and may start earlier if Ph
   under impedance, lift off), which MTC models as stages planned together; it would also replace
   P2-T4's two separate `execute()` calls and their abort gap. MTC is not installed
   (`sudo apt install ros-humble-moveit-task-constructor-core`, 0.1.3 available; needed on the lab
-  PC too). It does not replace the plan/execute gate, speed guard or abort. Alternatives: keep
-  `MoveGroupInterface` plus our own `ExecuteTrajectory` action client (planned for P8 anyway), or
-  the Pilz planner (also not installed).
+  PC too). It does not replace the plan/execute gate, speed guard or abort. Alternative: keep
+  `MoveGroupInterface` plus our own `ExecuteTrajectory` action client (planned for P8 anyway).
+  The Pilz planner, named here as a third option, was dropped on 2026-12-11 (P2-T5.5).
 - [ ] **P8-T3 Tuning in simulation** (code/config): stiffness and offset against resulting force; force plot.
 - [ ] **P8-T4 Safety layer** (code): force limit, speed limit, workspace bounds, watchdog, each proven by a deliberate fault in simulation.
 - [ ] **P8-T5 Real robot on a rigid dummy, then the phantom** (lab): low stiffness first; force checked against a scale.
@@ -663,3 +680,5 @@ Never cut: R0, M-B, the safety layer P8-T4, the evaluation P9-T3.
 - 2026-12-10: P2-T5 found that `max_acceleration_scaling` had no effect (no joint acceleration
   limits). Added and finished P2-T5.1: `config/probe_joint_limits.yaml` (25 % of libfranka's
   limits). Scan line now 0.84 mm RMS, 1.74 mm max tracking error.
+- 2026-12-11: P2-T5.5 (Pilz planner) dropped by Daniel: redundant since P2-T4 addendum B, and
+  stop-and-go does not need it. Reasons at the task.
