@@ -43,7 +43,7 @@ Only needed if Slicer runs on the lab PC (Part J, decision D12):
 | Component | Version | Note |
 |---|---|---|
 | 3D Slicer | **v5.6.2**, built from source, Qt5 from apt | SlicerROS2's current docs target Jazzy and Slicer 5.10/5.12: do **not** follow them for Humble |
-| SlicerROS2 | `rosmed/slicer_ros2_module` at **`e7bf7fe`** + the Humble patch | see D14 |
+| SlicerROS2 | `rosmed/slicer_ros2_module` at tag **`v1.2`** + the Humble patch | see D14 |
 | SlicerIGSIO | **`96ec83b`** | the commit the laptop builds |
 | SlicerIGT | **`20ff7ab`** (2023-12-01) | newer commits do not build against Slicer 5.6.2 |
 
@@ -277,7 +277,8 @@ cmake --install .
 - `BUILD_TESTS=OFF`: libfranka's own unit tests need extra downloads and are not needed.
   Examples stay on, so `communication_test` is built (Part H).
 - No Boost 1.77, Pinocchio, urdfdom, tinyxml2, console_bridge or assimp from source. Those
-  were in the old `yilmazabdurrah` instructions, for newer libfranka versions. libfranka 0.9.2
+  are in the current libfranka README, section "4. Building from Source (Advanced)", which is
+  written for newer libfranka versions. libfranka 0.9.2
   needs only Poco and Eigen, and nothing in this workspace uses them (checked 2026-12-08).
 - No `checkinstall` and no `.deb`: the install is a folder, so `rm -rf` removes it.
 
@@ -563,38 +564,67 @@ cmake -DCMAKE_BUILD_TYPE:STRING=Release -DSlicer_DIR:PATH=$HOME/slicer/Slicer-Su
       -DSlicerIGSIO_DIR:PATH=$HOME/slicer/modules/SlicerIGSIO-build/inner-build ../SlicerIGT
 make -j$(( $(nproc) / 2 ))
 ```
-The build creates the launcher `~/slicer/modules/SlicerIGT-build/SlicerWithSlicerIGT`, which
-`start_slicer` uses.
+`start_slicer` uses the module folders and `AdditionalLauncherSettings.ini` of these builds. The
+launcher `SlicerWithSlicerIGT` that the build also creates is not used (reason in J.4).
 
-### J.3 SlicerROS2 (separate workspace `~/ros2_ws`, pinned + Humble patch)
+### J.3 SlicerROS2 v1.2 (separate workspace `~/ros2_ws_slicer_v12`, pinned + Humble patch)
+
+Replaced the `e7bf7fe` steps on 2026-12-13 (D14). Built this way on the laptop: about 10 to 20
+minutes with 2 jobs on 7 GB RAM. Upstream supports v1.2 only on Jazzy with Slicer 5.10, so the
+patch and the linker option below are needed.
 
 ```bash
-sudo apt install ros-humble-moveit-msgs ros-humble-rosbag2-interfaces
-mkdir -p ~/ros2_ws/src && cd ~/ros2_ws/src
-git clone https://github.com/rosmed/slicer_ros2_module && cd slicer_ros2_module && git checkout e7bf7fe
+sudo apt install ros-humble-moveit ros-humble-rosbag2-interfaces ros-humble-turtlesim \
+  liborocos-kdl-dev libassimp-dev
 ```
-Humble patch: in `MRML/CMakeLists.txt`, comment out three lines of `generate_ros2_nodes(...)`
-(these services do not exist in Humble's `rosbag2_interfaces`):
-```
-  #"rosbag2_interfaces/srv/Play"
-  #"rosbag2_interfaces/srv/SplitBagfile"
-  #"rosbag2_interfaces/srv/Stop"
-```
-Effect: the bag Play/Stop/Split controls inside Slicer are missing; `ros2 bag` on the command line
-works as usual. Then, in a fresh terminal **without** `~/ros2_ws_3` sourced:
+
+1. Open a clean shell, so `~/.bashrc` paths (MuJoCo, Eigen 3.3.9) do not mix into the build. Use it
+   for all steps of J.3:
 ```bash
+env -i HOME="$HOME" USER="$USER" TERM="$TERM" LANG=C.UTF-8 PATH=/usr/bin:/bin bash --noprofile --norc
 source /opt/ros/humble/setup.bash
-cd ~/ros2_ws
-colcon build --cmake-args -DSlicer_DIR:PATH=$HOME/slicer/Slicer-SuperBuild-Release/Slicer-build -DCMAKE_BUILD_TYPE=Release
 ```
-This version installs into the Slicer build tree (v1.1 and newer build in the colcon workspace;
-D14 is still open). Check in Slicer's Python console:
-`slicer.util.getModuleLogic('ROS2Tests').run()`.
+
+2. Download. The link makes the compiler take Ubuntu's assimp headers even if another assimp is in
+   `/usr/local` (as on the laptop):
+```bash
+mkdir -p ~/ros2_ws_slicer_v12/src ~/ros2_ws_slicer_v12/assimp_headers
+ln -s /usr/include/assimp ~/ros2_ws_slicer_v12/assimp_headers/assimp
+git clone --branch v1.2 https://github.com/rosmed/slicer_ros2_module ~/ros2_ws_slicer_v12/src/slicer_ros2_module
+cd ~/ros2_ws_slicer_v12/src/slicer_ros2_module
+```
+
+3. Humble patch: MoveIt header names, a MoveIt variable name, three rosbag2 services that Humble
+   does not have, and a missing header:
+```bash
+sed -i -E 's#(<moveit/[^>]+)\.hpp>#\1.h>#' MRML/vtkMRMLROS2RobotNode.cxx MRML/vtkMRMLROS2RobotNodeInternals.h MRML/vtkMRMLROS2MotionControlNode.cxx
+sed -i -E 's/\bplan\.trajectory\b/plan.trajectory_/' MRML/vtkMRMLROS2MotionControlNode.cxx
+sed -i -E 's@^  ("rosbag2_interfaces/srv/(Play|SplitBagfile|Stop)")@  #\1@' MRML/CMakeLists.txt
+sed -i '1i #include <cstring>' MRML/vtkROS2ToSlicer.cxx
+git diff --stat    # must end with: 5 files changed, 15 insertions(+), 14 deletions(-)
+```
+   Effect of the rosbag2 lines: the bag Play/Stop/Split controls inside Slicer are missing;
+   `ros2 bag` on the command line works as usual.
+
+4. Build. The `gold` linker (part of Ubuntu's `binutils`) is required: the default `ld` gets stuck
+   on "Linking CXX shared library". The warning that `mold` is missing can then be ignored:
+```bash
+cd ~/ros2_ws_slicer_v12 && export CPATH=$HOME/ros2_ws_slicer_v12/assimp_headers
+MAKEFLAGS=-j2 colcon build --packages-select slicer_ros2_module --event-handlers console_direct+ --cmake-args \
+  -DSlicer_DIR:PATH=$HOME/slicer/Slicer-SuperBuild-Release/Slicer-build -DCMAKE_BUILD_TYPE=Release \
+  -Dassimp_DIR:PATH=/usr/lib/x86_64-linux-gnu/cmake/assimp-5.2 \
+  -DCMAKE_SHARED_LINKER_FLAGS=-fuse-ld=gold -DCMAKE_MODULE_LINKER_FLAGS=-fuse-ld=gold -DCMAKE_EXE_LINKER_FLAGS=-fuse-ld=gold
+```
+
+It installs into its own workspace, not into the Slicer build tree. After starting Slicer (J.4),
+check in its Python console that `slicer.modules.ros2.path` contains `ros2_ws_slicer_v12`.
 
 ### J.4 Running and module paths
 
-Add `start_slicer` from the laptop's `~/start_env.sh` to the lab PC's (with `$HOME` instead of
-`/home/daniel`). In Slicer, "Edit, Application Settings, Modules, Additional module paths": add
+Add `start_slicer` and the `SLICER_...` variables above it from the laptop's `~/start_env.sh` to the
+lab PC's (with `$HOME` instead of `/home/daniel`). It passes the SlicerROS2, SlicerIGT and
+SlicerIGSIO folders in one `--additional-module-paths` list, because Slicer ignores a second list;
+do not combine it with `SlicerWithSlicerIGT` or `ros2 run slicer_ros2_module slicer`. In Slicer, "Edit, Application Settings, Modules, Additional module paths": add
 `~/ros2_ws_3/src/multi_franka_arm_ros2/ultrasound/slicer_modules/UltrasoundScan` (once that
 module exists). Start order: robot or simulation first, then Slicer, then add the robot in the
 ROS2 module (else "parameter service for /robot_state_publisher is not ready").
@@ -606,7 +636,7 @@ ROS2 module (else "parameter service for /robot_state_publisher is not ready").
 | Laptop step | On the lab PC | Reason |
 |---|---|---|
 | Boost 1.77 from source | skip (Daniel had already skipped it) | conflicts with Ubuntu 22.04's Boost 1.74; not needed |
-| Pinocchio, urdfdom, tinyxml2, console_bridge, assimp from source into `/usr/local` | skip | from the old `yilmazabdurrah` instructions; nothing in this workspace uses them; they can shadow ROS's own copies |
+| Pinocchio, urdfdom, tinyxml2, console_bridge, assimp from source into `/usr/local` | skip | from the current libfranka README (written for newer libfranka versions); libfranka 0.9.2 and this workspace do not use them; they can shadow ROS's own copies |
 | MuJoCo 3.1.6 into `/usr/local` | skip | only for the old `~/ros2_ws_2` workspace |
 | libfranka installed twice (`.deb` in `/usr` and `make install` in `/usr/local`) | once, into `~/Libraries` | two copies make it unclear which one is linked (the laptop links `/usr/local`) |
 | Eigen 3.3.9 into `/opt`, `sudo ldconfig` | `~/Libraries`, no sudo | header-only, so `ldconfig` changes nothing for Eigen |

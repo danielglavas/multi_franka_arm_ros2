@@ -14,8 +14,9 @@ Goal chain: Franka Emika Panda -> MoveIt2 -> ROS 2 Humble -> SlicerROS2 module -
 The end effector will be an ultrasound probe (not modelled yet; `hand.xacro` gripper is still the only EOAT).
 - `franka_bringup franka_sim.launch.py` runs the Panda in MuJoCo (not fake hardware, not the real robot).
 - SlicerROS2 makes Slicer a ROS 2 node: it reads the URDF from the `robot_description` parameter of
-  `robot_state_publisher` and moves the links via tf2. The installed SlicerROS2 (`e7bf7fe`) loads
-  meshes with `vtkSTLReader` only; v1.1+ also loads OBJ and DAE (via Assimp). See D14 in `DECISIONS.md`.
+  `robot_state_publisher` and moves the links via tf2. Installed since 2026-12-13: SlicerROS2 **v1.2**
+  (D14 in `DECISIONS.md`). It also has image and point cloud types; point clouds are not converted to
+  millimetres (`ARCHITECTURE.md` section 7).
 - Slicer uses its own Python 3.9, so `rclpy` cannot be imported inside Slicer; use the module's MRML classes.
 - MoveIt2 (apt, 2.5.10) is installed with `moveit_simple_controller_manager` and
   `joint_trajectory_controller`. `franka_moveit_config/launch/sim_moveit.launch.py` exists but is untested (P0-T3).
@@ -26,11 +27,13 @@ The end effector will be an ultrasound probe (not modelled yet; `hand.xacro` gri
   All project work happens here. `mujoco_ros_pkgs/` is a git submodule (tenfoldpaper's fork).
 - `~/ros2_ws_2/src/multi_franka_arm_ros2`: old base, read-only fallback with outdated git history.
   Never pull, push, edit or start sessions there.
-- `~/ros2_ws/src/slicer_ros2_module`: SlicerROS2, separate workspace, kept separate on purpose.
-  It has an uncommitted Humble workaround in `MRML/CMakeLists.txt`; never discard it.
+- `~/ros2_ws_slicer_v12/src/slicer_ros2_module`: SlicerROS2 v1.2, separate workspace, kept separate on
+  purpose. It has an uncommitted Humble patch in 5 files under `MRML/`; never discard it.
+- `~/ros2_ws/src/slicer_ros2_module`: the previous SlicerROS2 (`e7bf7fe`), fallback only, also with an
+  uncommitted patch. Its built files were moved to `~/slicer/old_slicerros2`.
 - `~/slicer/Slicer`: Slicer 5.6.2 source. `~/slicer/Slicer-SuperBuild-Release/Slicer-build`: build tree
   with the `Slicer` launcher. Very large: search only targeted subfolders.
-- The two workspaces do not depend on each other; each chains only `/opt/ros/humble`.
+- These workspaces do not depend on each other; each chains only `/opt/ros/humble`.
 
 ## Sourcing and running
 - Claude's shell has no ROS environment and does not read `~/.bashrc` (so no MuJoCo 3.2.0 or
@@ -40,9 +43,9 @@ The end effector will be an ultrasound probe (not modelled yet; `hand.xacro` gri
 - Terminal 1: `source ~/start_env.sh`, then `start_panda_sim` (= `ros2 launch franka_bringup franka_sim.launch.py`),
   or `start_moveit_sim` (= `ros2 launch franka_moveit_config sim_moveit.launch.py`, with MoveIt2 and RViz;
   MuJoCo starts paused, press Space).
-- Terminal 2 (after the sim is up): source as above, then `start_slicer` (Slicer with SlicerIGT/SlicerIGSIO
-  through `~/slicer/modules/SlicerIGT-build/SlicerWithSlicerIGT`), then add the robot in the ROS2 module.
-- `~/ros2_ws/install/setup.bash` is only needed to build or test the Slicer module, not to run Slicer with the Panda.
+- Terminal 2 (after the sim is up): source as above, then `start_slicer` (Slicer with SlicerROS2 v1.2,
+  SlicerIGT and SlicerIGSIO), then add the robot in the ROS2 module (under "ROS" in the module menu).
+- `start_slicer` sources the v1.2 workspace itself; do not source it in other terminals.
 
 ## Build and test
 - Build: `cd ~/ros2_ws_3 && MAKEFLAGS="-j4" colcon build --parallel-workers 2 --cmake-args -DCMAKE_BUILD_TYPE=Release`
@@ -52,8 +55,8 @@ The end effector will be an ultrasound probe (not modelled yet; `hand.xacro` gri
 - Test: `colcon test --packages-select <pkg> && colcon test-result --verbose`.
 - Existing tests: ament linters, plus pytest in `franka_description` and `franka_moveit_config`.
   gtest, gmock and launch_testing are installed but unused so far.
-- Slicer module: `cd ~/ros2_ws && colcon build --cmake-args -DSlicer_DIR:PATH=/home/daniel/slicer/Slicer-SuperBuild-Release/Slicer-build -DCMAKE_BUILD_TYPE=Release`.
-  This installs into the Slicer build tree, so ask before building it.
+- Slicer module (v1.2): follow `docs/project/LAB_PC_SETUP.md` Part J.3 (clean shell, `gold` linker; the
+  default `ld` hangs). It installs into `~/ros2_ws_slicer_v12`, not into Slicer. Ask before building it.
   Its tests run inside Slicer: `slicer.util.getModuleLogic('ROS2Tests').run()`.
 
 ## Safety

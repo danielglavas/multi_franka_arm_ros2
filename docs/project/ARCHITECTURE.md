@@ -112,10 +112,11 @@ Model of these frames (P1-T2, `ultrasound_probe_description`):
 Conventions:
 
 - ROS: metres, radians, right-handed frames (REP 103). Quaternions in messages are x, y, z, w.
-- Slicer: millimetres, RAS coordinates. SlicerROS2 (`e7bf7fe`) converts tf lookups as follows,
-  verified in P1-T6 (2026-12-06) at three poses within 0.0006 mm and 0.0001 degrees:
-  - translation: ROS metres x 1000 = Slicer millimetres (`MRML/vtkROS2ToSlicer.cxx`; the
-    constant is named `MM_TO_M_CONVERSION` but converts m to mm). Slicer to ROS divides by 1000.
+- Slicer: millimetres, RAS coordinates. SlicerROS2 converts tf lookups as follows, verified with
+  `e7bf7fe` in P1-T6 (2026-12-06) at three poses within 0.0006 mm and 0.0001 degrees. In v1.2
+  (installed since 2026-12-13) the code does the same; the measurement was not repeated:
+  - translation: ROS metres x 1000 = Slicer millimetres (`MRML/vtkROS2ToSlicer.cxx`, helper
+    `FromSI` in v1.2). Slicer to ROS divides by 1000.
   - rotation: the quaternion becomes the 3x3 matrix unchanged.
   - axes: no flip. ROS x, y, z of the lookup's parent frame = Slicer R, A, S. With the robot
     added without a parent transform, `panda_link0` is the Slicer origin.
@@ -124,11 +125,11 @@ Conventions:
   - The lookup `panda_link0 -> probe_tip` is a `vtkMRMLLinearTransformNode` named
     `ros2:tf2lookup:panda_link0Toprobe_tip`; its matrix is `ProbeToBase` of section 7.
 - STL files carry no unit. Export them in metres and leave out the `scale` attribute in the xacro.
-  The installed SlicerROS2 (`e7bf7fe`) keeps one scale for the whole robot: each mesh's `scale`
-  overwrites it (`MRML/vtkMRMLROS2RobotNode.cxx` line 213) and it is applied to all links (line 311),
-  so a single mesh with `scale="0.001 0.001 0.001"` shrinks the whole robot in Slicer while RViz looks
-  right. Whether newer SlicerROS2 versions (D14) fix this is not checked. Check that Slicer shows
-  each new part at the right size.
+  The old SlicerROS2 (`e7bf7fe`) kept one scale for the whole robot, so a single mesh with
+  `scale="0.001 0.001 0.001"` shrank the whole robot in Slicer while RViz looked right. v1.2 applies
+  each mesh's own scale (`MRML/vtkMRMLROS2RobotNode.cxx` lines 579 to 589, read, not tested). Keep
+  the rule anyway: it also suits MuJoCo and the fallback version. Check that Slicer shows each new
+  part at the right size.
 
 ## 7. Slicer side
 
@@ -145,9 +146,21 @@ PhantomToBase              pose of the ground-truth phantom volume (synthetic ex
 - Slicer runs its own Python 3.9. `rclpy` cannot be imported there; ROS access goes through the
   SlicerROS2 MRML classes (`vtkMRMLROS2NodeNode` and the nodes it creates).
 - SlicerROS2 has publishers and subscribers for a fixed list of message types (poses, transforms,
-  wrenches, joint states, pose arrays). It has **no image and no point cloud type**. Images and
-  surfaces reach Slicer another way (decisions D6 and D5).
-- Robot visuals must be STL or OBJ for Slicer.
+  wrenches, joint states, pose arrays). Since v1.2 (D14, 2026-12-13) also images and point clouds:
+  - **Point clouds** (subscriber type `PolyData`, target a model node) are **not** converted: the
+    points stay in metres, and the message's `frame_id` is ignored. Put the model under a linear
+    transform with scale 1000, and for a cloud not in `panda_link0` also under that frame's
+    transform. Seen with a 200-point demo cloud on 2026-12-12.
+  - **Images** (subscriber type `Image`, target a scalar volume node): from reading the code, not
+    tested. The timestamp is not passed on, rows are copied top-down although VTK stores them
+    bottom-up (may appear upside down), and pixel spacing must be set by us.
+  - The ROS node accepts **one subscriber per topic**; creating a second returns `None`. Reuse the
+    existing subscriber node.
+  - One "empty input" warning when the target node is set before the first message is harmless.
+- Robot visuals: STL or OBJ; v1.2 also reads other formats such as DAE through Assimp (not tested
+  here, the Panda still uses the STL files from P0-T4).
+- v1.2's `ROS2MotionControl` module can plan and **execute** MoveIt motions. Simulation only until
+  the safety rules cover it.
 - Recording uses Sequences; reconstruction uses SlicerIGSIO Volume Reconstruction **(verify module names and API in Slicer 5.6.2)**.
 
 ## 8. Simulation and real robot

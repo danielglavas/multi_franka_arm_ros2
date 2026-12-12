@@ -85,7 +85,7 @@ propose before changing files.
 
 - Anything on the real robot, anything needing `sudo`, any `git push`.
 - A decision in `DECISIONS.md` would have to be assumed.
-- A change inside a `franka_*` package or in `~/ros2_ws` (the Slicer module).
+- A change inside a `franka_*` package or in `~/ros2_ws_slicer_v12` or `~/ros2_ws` (the Slicer module, new and old).
 - A test fails and the fix is not obvious within the task.
 - Measured results contradict the plan's assumptions.
 

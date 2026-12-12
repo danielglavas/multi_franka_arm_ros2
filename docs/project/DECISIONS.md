@@ -21,7 +21,7 @@ Only Daniel moves a decision to "decided". Opus may add entries and recommendati
 | D11 | Continuous or stop-and-go acquisition | open | Phase 7 |
 | D12 | Slicer on the robot PC or a second PC | open | Phase 5 |
 | D13 | Calibration method for image-to-probe | open | Phase 7 |
-| D14 | Upgrade SlicerROS2 from `e7bf7fe` to v1.2 | open | before Phase 3 (D5) or Phase 4 |
+| D14 | Upgrade SlicerROS2 from `e7bf7fe` to v1.2 | decided 2026-12-13 | before Phase 3 (D5) or Phase 4 |
 
 ---
 
@@ -79,6 +79,13 @@ MoveIt dependencies and CMake set up there are reused by the P2-T4 executor.
   surface would have to be exported to a file and loaded in Slicer, and waypoints sent back as a pose array.
 - The generator takes waypoints on a topic either way, so the second option can be added without rework.
 
+### D5 update 2026-12-13 (still proposed: the Slicer option became easier)
+
+The statement above that SlicerROS2 has no point cloud type no longer holds: v1.2 (D14) shows a
+`PointCloud2` topic in Slicer without a file export. Our Slicer module would have to scale the
+points to millimetres and place them in the right frame itself (`ARCHITECTURE.md` section 7).
+Tested only with a 200-point demo cloud, not with a camera-sized one.
+
 ## D6 Ultrasound image path into Slicer (open)
 
 Needs `LAB_CHECKLIST.md` section D. Options, to be judged once the machine is known:
@@ -122,6 +129,14 @@ Plan: start with the frame sender (known to work here), then test PLUS on the sa
 
 Open for PLUS: whether Echo Wave II and PLUS can use the probe at the same time or only one after
 the other, and whether PLUS works over USB passthrough in the VM.
+
+### D6 note 2026-12-13 (route unchanged)
+
+SlicerROS2 v1.2 (D14) has an image type, unlike the version the first table was written for. A
+receiver that publishes the frame sender's images as `sensor_msgs/Image` could therefore show them
+in Slicer without OpenIGTLink. From reading the code, not tested: the message's timestamp is not
+passed on (matters for D11), the image may appear upside down, and the pixel spacing must be set
+by us.
 
 ## D7 Contact control (proposed: MoveIt2 for the approach, Cartesian impedance for the scan)
 
@@ -184,7 +199,7 @@ imaged from many robot poses; a wire phantom; a method provided by PLUS. The rob
 2026-11-28: the lab's calibration tools are still unknown (checklist D). If PLUS runs on the
 Windows VM (D6), its calibration tool fCal becomes available.
 
-## D14 SlicerROS2 version (open: stay on `e7bf7fe` or upgrade to v1.2)
+## D14 SlicerROS2 version (decided 2026-12-13: upgrade to v1.2)
 
 Added 2026-11-21 during P0-T4. Facts from `git fetch` and reading upstream `rosmed/slicer_ros2_module`
 (not built or tested here):
@@ -217,3 +232,26 @@ Why it matters beyond colours:
 Recommendation: decide after a **test build** of v1.2 against Slicer 5.6.2 in a separate copy of
 the module, so the working install is not touched. If it builds and the Panda shows from the DAE
 files, the STL change in `franka_description` can be undone by switching the 11 paths back.
+
+### D14 update 2026-12-13 (decided: upgrade to v1.2, keep Slicer 5.6.2)
+
+**Decided 2026-12-13 by Daniel:** upgrade to SlicerROS2 v1.2, after the test build worked.
+
+- **Where:** own workspace `~/ros2_ws_slicer_v12` (tag `v1.2`, `8ae3e65`). It no longer installs into
+  the Slicer build tree. `start_slicer` in `~/start_env.sh` starts it together with SlicerIGT and
+  SlicerIGSIO. Build steps: `LAB_PC_SETUP.md`, Part J.3.
+- **Humble patch:** 15 added and 14 removed lines in 5 files: 7 MoveIt includes from `.hpp` to `.h`,
+  `plan.trajectory` to `plan.trajectory_` (4 places), the 3 rosbag2 services commented out as
+  before, and a missing `#include <cstring>`. Uncommitted in that workspace.
+- **Linker:** the standard `ld` got stuck (53 minutes, stopped by hand) on a link command that lists
+  about 9800 libraries, only 435 of them different. `gold` (already installed) needs about 1 second.
+- **Tested with the probe simulation:** the Panda appears in Slicer and follows MuJoCo; a demo point
+  cloud shows; Volume Reconstruction, SequenceIO and Sequences load next to v1.2.
+- **Not tested:** live images, MoveIt planning from Slicer, a camera-sized point cloud, DAE meshes
+  (the STL paths stay for now), and an actual volume reconstruction.
+- **Safety:** the `ROS2MotionControl` module can execute motions. Use it only in simulation until
+  the safety rules cover it.
+- **Fallback:** the previous files are in `~/slicer/old_slicerros2`, their source in `~/ros2_ws`.
+
+Alternatives: staying on `e7bf7fe` (no point clouds or images in Slicer), or also upgrading Slicer
+to 5.10+ (hours of building and too little free disk space, with little gain for this project).

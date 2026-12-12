@@ -72,7 +72,7 @@ planning scene and collision objects, Cartesian path and its "fraction", control
 - Slicer documentation, Developer guide: "Python FAQ", "Script repository" (your most used page),
   and how to create a scripted module with the Extension Wizard.
 - The SlicerROS2 documentation, especially the pages on tf2, robots, and publishers and
-  subscribers. The same text is on disk in `~/ros2_ws/src/slicer_ros2_module/docs/pages`.
+  subscribers. The same text is on disk in `~/ros2_ws_slicer_v12/src/slicer_ros2_module/docs/pages`.
 - SlicerIGT tutorials on tracked ultrasound and volume reconstruction. They assume an optical
   tracker; for you the robot is the tracker, everything else carries over.
 
@@ -211,10 +211,15 @@ Most lost hours are in the first two.
   reconstruction that is 1000 times too small or mirrored means something bypassed this conversion.
 - **Comparing numbers with tf2_echo.** Use `tf2_echo -p 6 <parent> <child>`: the default of 3
   decimals is 1 mm. Pause MuJoCo first; then `/tf` stops and tf2_echo and Slicer show the same message.
-- **One scale for the whole robot.** Symptom: the robot is tiny (or huge) in Slicer but fine in
-  RViz. Cause: SlicerROS2 (`e7bf7fe`) takes the `scale` of the meshes, keeps only the last one, and
-  applies it to every link. So all robot meshes, including our probe, mount and camera STLs, must be
-  in metres with no `scale` attribute. Details in `ARCHITECTURE.md` section 6.
+- **One scale for the whole robot (old version only).** Symptom: the robot is tiny (or huge) in
+  Slicer but fine in RViz. Cause: the old SlicerROS2 (`e7bf7fe`) kept only the last mesh's `scale`
+  and applied it to every link. v1.2 scales each mesh on its own, but keep all robot meshes,
+  including our probe, mount and camera STLs, in metres with no `scale` attribute. Details in
+  `ARCHITECTURE.md` section 6.
+- **A point cloud is invisible or tiny.** SlicerROS2 converts the robot to millimetres but not point
+  clouds: a cloud in metres is 1000 times too small and hides inside the robot base. Put its model
+  under a linear transform with scale 1000. The cloud's frame is ignored too, so a cloud that is not
+  in `panda_link0` also needs that frame's transform (`ARCHITECTURE.md` section 7).
 - **Array index order.** `slicer.util.arrayFromVolume` returns arrays indexed (k, j, i), that is
   slice, row, column. The reverse of what you expect.
 - **A volume's geometry is its own matrix.** Each volume has an IJK-to-RAS matrix (spacing,
@@ -229,17 +234,23 @@ Most lost hours are in the first two.
   test classes) is standard. Put all real work in the logic class so it can be tested without the GUI.
 - **Adding module paths.** Application settings, Modules, "Additional module paths". This is how
   your module and the SlicerIGSIO/SlicerIGT builds get loaded.
-- **Slicer with SlicerIGT and SlicerIGSIO (Volume Reconstruction, SequenceIO).** `start_slicer`
-  (from `~/start_env.sh`) does this since 2026-11-24: it starts the launcher the extension build made,
-  `~/slicer/modules/SlicerIGT-build/SlicerWithSlicerIGT`. That runs the normal Slicer (SlicerROS2
-  included) and adds the module and library paths of both extensions; no settings are changed.
-  Started as plain `./Slicer`, those modules are missing. Sequences is part of Slicer itself (P0-T9).
+- **Starting Slicer with everything.** Use `start_slicer` (from `~/start_env.sh`). Since 2026-12-13
+  it starts Slicer with SlicerROS2 v1.2, SlicerIGT and SlicerIGSIO (Volume Reconstruction,
+  SequenceIO). SlicerROS2 is listed under **ROS** in the module menu. Sequences is part of Slicer.
+- **Do not combine launchers.** Slicer uses only the first `--additional-module-paths` list and
+  silently ignores a second one. So `SlicerWithSlicerIGT` plus SlicerROS2's own launcher
+  (`ros2 run slicer_ros2_module slicer`) would lose one set of modules; `start_slicer` passes a
+  single list instead.
 - **Save scenes as `.mrb`** for each experiment; one file holds everything.
 - **Slicer and ROS in one process.** Slicer was started from a terminal with ROS sourced, and
   SlicerROS2 spins the ROS node on a timer. If Slicer is busy (long reconstruction), ROS data is
   not processed meanwhile. Record first, reconstruct afterwards.
-- **Rebuilding SlicerROS2 writes into the Slicer build folder**, and its source has an uncommitted
-  edit that makes it compile on Humble. Never reset or pull that repository without saving the edit.
+- **SlicerROS2's source has uncommitted edits** that make v1.2 compile on Humble
+  (`~/ros2_ws_slicer_v12/src/slicer_ros2_module`, 5 files). Never reset or pull that repository
+  without saving them. Build steps: `LAB_PC_SETUP.md`, Part J.3.
+- **Going back to the old SlicerROS2 (`e7bf7fe`).** Its files are in `~/slicer/old_slicerros2`. Moved
+  back into Slicer's `qt-loadable-modules` folder they work with `SlicerWithSlicerIGT`, but never
+  together with v1.2: `start_slicer` refuses to start while they are there.
 - **Help.** The Slicer forum (discourse.slicer.org) is active and the SlicerROS2 authors answer
   there. Search before asking; post exact versions when you ask.
 
@@ -389,7 +400,8 @@ Found during setup on 2026-11-15 to 17. Add to this list as you go.
 - **Slicer: "could not find the transform … panda_link0 … does not exist" (explained in P0-T8,
   2026-11-24).** Not a failure. Slicer already has the robot model but has not yet received a `/tf`
   message for the moving joints (links 0 to 7 and the fingers; fixed joints come on the latched
-  `/tf_static` and are there at once). Slicer retries every 20 ms and prints the lines on every try.
+  `/tf_static` and are there at once). Slicer retries every 20 ms and prints the lines on every try
+  (SlicerROS2 v1.2 only starts printing after 10 tries).
   - Robot added to a running sim: no lines, or a few rounds.
   - Robot added before or while the sim starts: anywhere from none to many rounds (half a second
     or more), depending on how far the sim has come when Slicer reads the URDF.
@@ -440,8 +452,8 @@ Found during setup on 2026-11-15 to 17. Add to this list as you go.
   - "Arm panda current mode: joint_torque" after a controller switch: the sim hardware's mode is
     the kind of command (torque, position, velocity), not the controller. `panda_arm_controller`
     and `multi_mode_controller` both send torques, so it stays `joint_torque`.
-- **SlicerROS2 is a version meant for ROS 2 Jazzy and Slicer 5.8**, running here on Humble and
-  Slicer 5.6.2 thanks to a local edit. A feature that fails for no visible reason may simply not work in this combination.
+- **SlicerROS2 v1.2 is meant for ROS 2 Jazzy and Slicer 5.10**, running here on Humble and
+  Slicer 5.6.2 thanks to local edits. A feature that fails for no visible reason may simply not work in this combination.
 - **Slicer was built with its own bzip2** although the SlicerROS2 instructions ask for the system one. It built anyway; remember this if a strange load error appears.
 - **libfranka 0.9.2 is installed twice** (`/usr` and `/usr/local`). Same version, so harmless today; confusing if one is ever updated.
 - **`~/.bashrc` puts MuJoCo 3.2.0 (`~/Libraries/mujoco-3.2.0`), Eigen 3.3.9 (`/opt/eigen-3.3.9`) and

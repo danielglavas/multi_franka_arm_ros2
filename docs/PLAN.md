@@ -1,6 +1,6 @@
 # PLAN: robotic ultrasound scanning with Panda, MoveIt2 and 3D Slicer
 
-Last updated: 2026-12-11 (P3-T1.1 done)
+Last updated: 2026-12-13 (D14 decided: SlicerROS2 v1.2)
 Thesis deadline: **2027-05-01**. Real robot is required.
 
 This file is the **only** place where progress is tracked. The other documents explain; they do
@@ -666,7 +666,7 @@ Outline. The simulation part (T1 to T4) needs no lab and may start earlier if Ph
     5.12.4 was the newest on 2026-12-11) as a separate copy next to 5.6.2, not an upgrade: save the
     reconstructed volume as `.nrrd` in 5.6.2 and open it there. Main gain: the nnInteractive
     extension (click-based AI segmentation), which cannot run in 5.6.2 (needs Python 3.11+).
-    A newer Slicer is needed earlier only if SlicerROS2 v1.2 does not work with 5.6.2 (D14).
+    SlicerROS2 v1.2 works with 5.6.2 (D14, 2026-12-13), so nothing needs a newer Slicer earlier.
 - [ ] **P9-T5 Arm scan demonstration** (stretch, lab): only with supervisor approval and the P8-T4 limits proven.
 
 ## Phase 10: Writing and buffer (Apr 4 to May 1)
@@ -733,3 +733,7 @@ Never cut: R0, M-B, the safety layer P8-T4, the evaluation P9-T3.
   shape of the cloud), because its box catches the clicks meant for the cloud.
 - 2026-12-11: P3-T1.1 done; MoveIt's phantom is a mesh of the chosen shape at 0.95 size, so clicks
   in RViz reach the cloud.
+- 2026-12-13: Daniel decided D14: SlicerROS2 upgraded to v1.2 (own workspace `~/ros2_ws_slicer_v12`,
+  Slicer stays 5.6.2). `start_slicer` now starts it with SlicerIGT/SlicerIGSIO instead of using the
+  `SlicerWithSlicerIGT` launcher. An actual volume reconstruction with it is still to be tried
+  before P4-T6.
