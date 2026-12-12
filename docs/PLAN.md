@@ -491,6 +491,18 @@ Goal: a list of poses can be planned and executed on the simulated robot with th
   in Desk (about 1 kg, from P5-T1 or a first estimate). Bring up the real robot with the repo's
   real launch, mirror it in Slicer, execute one small MoveIt2 motion at low speed.
   Done when: checkpoint R0 is met and anything surprising is noted in `STUDENT_GUIDE.md`.
+  Note added 2026-12-13 (extra measurement at Daniel's request, for D12): **how many commands reach
+  the robot in time.** Record `/franka_robot_state_broadcaster/robot_state` during the same small
+  motion twice, without and with Slicer running, and compare the average of
+  `control_command_success_rate` while the arm moves.
+  - The value is the share (0 to 1) of the last 100 commands the robot received in time; average it
+    over the whole motion, since one sample only resolves 0.01. It is 0 when no controller runs.
+  - It shows delays between PC and robot only. If the ROS loop stalls, the robot thread repeats the
+    last command and the value stays high, so also watch for controller manager overrun warnings.
+  - For comparison, the Salerno paper (arXiv:2608.19740, Table 1) reports 0.41 % missed cycles for
+    its separate robot thread and 5.91 % for Franka's official driver. Our driver also uses a
+    separate thread, so a value near 0.996 is expected, but it was never measured.
+  - Repeat with the Windows VM running in P7-T2.
 
 ## Phase 3: Surface and scan path with a synthetic camera (Jan 4 to Jan 17)
 
