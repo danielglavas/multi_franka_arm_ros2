@@ -362,6 +362,16 @@ PhantomToBase              pose of the ground-truth phantom volume (synthetic ex
       Accepted for simulation; decide the scale before any real-robot scan (P8-T5).
     - RViz draws the cloud as 4 mm squares. With 2 mm squares, about 32 % of the clicks seen from
       above would pass between the noisy points (calculated) and hit MoveIt's body below.
+- **Surface processing (P3-T2):** `surface_processing.py` in `ultrasound_scan_planning`, a library
+  without ROS. `process_surface_cloud(cloud_points, settings)` takes an (N, 3) array in
+  `panda_link0` (metres) and returns thinned points and unit normals pointing **out of** the object
+  (`probe_tip` z is the opposite, the inward normal).
+  - Uses Open3D 0.14.1 (`python3-open3d`, apt; decided by Daniel 2026-12-13). Only numpy arrays
+    cross its functions, so no other file depends on Open3D.
+  - Normals are turned towards `viewpoint_m`, the camera position. All points of one call must have
+    been seen from that one position.
+  - Do not use Open3D's `remove_radius_outlier` or `remove_statistical_outlier` in a node: in
+    0.14.1 they always print a progress bar.
 - Launch files take the mode as an argument where possible, so the same nodes run on both.
 - Free-space motion uses MoveIt2 with a joint trajectory controller. Contact scanning uses an
   impedance controller (D7). Switching between them is a controller switch, done by the executor.

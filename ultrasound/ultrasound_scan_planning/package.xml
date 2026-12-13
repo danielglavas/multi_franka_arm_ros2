@@ -1,6 +1,6 @@
 <?xml version="1.0"?>
 <?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
-<!-- Package manifest of ultrasound_scan_planning: surface processing and path generation (so far the probe pose publisher and the synthetic surface publisher). -->
+<!-- Package manifest of ultrasound_scan_planning: surface processing and path generation (so far the probe pose publisher, the synthetic surface publisher and the surface processing library). -->
 <package format="3">
   <name>ultrasound_scan_planning</name>
   <version>0.0.0</version>
@@ -17,6 +17,8 @@
   <exec_depend>sensor_msgs</exec_depend>
   <exec_depend>sensor_msgs_py</exec_depend>
   <exec_depend>std_msgs</exec_depend>
+  <!-- Surface processing library (surface_processing.py): Open3D for cropping, normals and thinning. -->
+  <exec_depend>python3-open3d</exec_depend>
 
   <test_depend>ament_copyright</test_depend>
   <test_depend>ament_flake8</test_depend>

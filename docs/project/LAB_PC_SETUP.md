@@ -369,6 +369,8 @@ This is how MoveIt2, ros2_control, the controllers, `warehouse_ros_sqlite`, `bac
 the rest arrive. On the laptop, apt's history shows one `apt-get install -y` per package
 on 2026-05-21, which is how rosdep installs; that is where MoveIt2 2.5.x came from. No
 `package.xml` asks for libfranka, so rosdep will **not** install `ros-humble-libfranka`.
+Since P3-T2 (2026-12-13) it also installs Open3D (`python3-open3d`, 0.14.1 on the laptop) for the
+surface processing. If you skip rosdep: `sudo apt install python3-open3d`.
 
 Check the MoveIt2 version afterwards: `apt policy ros-humble-moveit-ros-move-group` must show
 **2.5.10 or newer**. Older versions run Cartesian paths at full joint speed, ignoring the

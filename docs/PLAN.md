@@ -1,6 +1,6 @@
 # PLAN: robotic ultrasound scanning with Panda, MoveIt2 and 3D Slicer
 
-Last updated: 2026-12-13 (D14 decided: SlicerROS2 v1.2)
+Last updated: 2026-12-13 (P3-T2 done)
 Thesis deadline: **2027-05-01**. Real robot is required.
 
 This file is the **only** place where progress is tracked. The other documents explain; they do
@@ -551,9 +551,22 @@ simulated robot executes it. The real camera later replaces only the point cloud
     wholly inside is not reported), but the mount or an arm link then crosses the surface.
   - Found: with the 2 mm squares RViz drew, about 32 % of the clicks from above would pass between
     the noisy points and hit the body below (calculated). RViz now draws 4 mm squares (0.3 %).
-- [ ] **P3-T2 Surface processing library** (code). Pure Python, no ROS imports: crop, downsample,
+- [x] **P3-T2 Surface processing library** (code). Pure Python, no ROS imports: crop, downsample,
   normal estimation with consistent orientation.
   Done when: tests on the analytic shapes give a mean normal error below 5 degrees with 1 mm noise.
+  2026-12-13: started; brief in `docs/project/briefs/P3-T2.md`. Agreed with Daniel: Open3D
+  (`python3-open3d` from apt) instead of our own numpy + scipy code, and an extra smoothing step
+  that moves each point onto its fitted plane.
+  Done 2026-12-13 (`surface_processing.py` in `ultrasound_scan_planning`):
+  - Build succeeds; `ultrasound_scan_planning` 103 tests (44 new), 0 failures, 0 skipped. Nine
+    deliberate mistakes in a copy of the module were all caught by the tests.
+  - Mean normal error with 1 mm noise (worst of 5 seeds): plane 1.3, arched block 1.3, ellipsoid
+    1.5, cylinder 2.2 degrees.
+  - More than 12 mm from the edge: normals within 4.6 degrees, points within 0.8 mm of the surface.
+  - For P3-T3 and P3-T4: near the edge the normals are worse (up to 17 degrees on the cylinder),
+    so scan paths should stay about 12 mm away from it.
+  - For P6-T3: 200,000 points take about 5 s, so thin a dense camera cloud first. Several views
+    must be oriented one by one, each with its own camera position.
 - [ ] **P3-T3 Path generation library** (code). Pure Python: project clicked points onto the
   surface, resample at a fixed spacing along the surface, build poses with probe axis along the
   inward normal and image axis along the travel direction, add approach and retreat poses.
@@ -629,6 +642,10 @@ Outline. Needs checklist section C and decision D10.
 - [ ] **P6-T2 Camera-to-flange calibration** (lab). Result stored in the description package.
 - [ ] **P6-T3 Surface capture node** (code). Captures one or more clouds, transforms to the base
   frame, crops to the workspace, filters, publishes on `/scan/surface_cloud` (same interface as P3-T1) and saves to a file.
+  Note (2026-12-13, from P3-T2): `process_surface_cloud` takes one camera position per call. If one
+  view is not enough, extend it to a list of (cloud, camera position): compute and orient the
+  normals per scan, then merge, then thin out and smooth once. Check the distance between scans
+  where they overlap; a bad calibration (P6-T2) shows the surface as two layers.
 - [ ] **P6-T4 Accuracy check** (lab). Touch surface points with the probe tip and compare with the cloud. Done when: the error is recorded.
 
 ## Phase 7: Real ultrasound images (Feb 8 to Feb 27)
@@ -749,3 +766,5 @@ Never cut: R0, M-B, the safety layer P8-T4, the evaluation P9-T3.
   Slicer stays 5.6.2). `start_slicer` now starts it with SlicerIGT/SlicerIGSIO instead of using the
   `SlicerWithSlicerIGT` launcher. An actual volume reconstruction with it is still to be tried
   before P4-T6.
+- 2026-12-13: P3-T2 done; `surface_processing.py` turns the cloud into clean points with outward
+  normals. Daniel chose Open3D for it, a new apt dependency.
