@@ -1,6 +1,6 @@
 # PLAN: robotic ultrasound scanning with Panda, MoveIt2 and 3D Slicer
 
-Last updated: 2026-12-13 (P3-T2 done)
+Last updated: 2026-12-15 (P3-T3 done)
 Thesis deadline: **2027-05-01**. Real robot is required.
 
 This file is the **only** place where progress is tracked. The other documents explain; they do
@@ -567,14 +567,70 @@ simulated robot executes it. The real camera later replaces only the point cloud
     so scan paths should stay about 12 mm away from it.
   - For P6-T3: 200,000 points take about 5 s, so thin a dense camera cloud first. Several views
     must be oriented one by one, each with its own camera position.
-- [ ] **P3-T3 Path generation library** (code). Pure Python: project clicked points onto the
+- [x] **P3-T3 Path generation library** (code). Pure Python: project clicked points onto the
   surface, resample at a fixed spacing along the surface, build poses with probe axis along the
-  inward normal and image axis along the travel direction, add approach and retreat poses.
-  Brief written out in `WORKFLOW.md` as example 2.
+  inward normal and the image plane across the travel direction, add approach and retreat poses,
+  and give every pose a status (ok, warning, refused) with a reason.
   Done when: tests on plane and cylinder pass (position on surface within 1 mm, axis within 5 degrees, no orientation flips).
+  2026-12-15: started; brief in `docs/project/briefs/P3-T3.md` (replaces example 2 of
+  `WORKFLOW.md`, which did not fit the thinned output of P3-T2). Agreed with Daniel:
+  - Across mode only (sweeping across the image plane fills a volume); camera side (+y) away from
+    the robot base. Travel direction averaged with its sign kept continuous, so sharp corners and
+    going back need no refusal.
+  - Contact rule instead of a fixed 12 mm edge distance: the flat face (stand-in 76 x 30 mm) is put
+    down on the surface; refused if it tips over or a gap under the centre is longer than 60 % of
+    the face; warning if it bridges a gap or lies within 12 mm of the edge of the seen surface.
+  - Waypoints are never moved by the library; Daniel moves or deletes them in RViz (P3-T4).
+  - Prototype (1 mm noise, four shapes): ok poses within 0.86 mm and 2.2 degrees.
+  Done 2026-12-15 (`path_generation.py` in `ultrasound_scan_planning`, new apt dependency
+  `python3-scipy`, already installed):
+  - Build succeeds; `ultrasound_scan_planning` 159 tests (56 new), 0 failures, 0 skipped, in
+    27 s. Ten deliberate mistakes in a copy of the module were all caught by the tests.
+  - 2026-12-16, before the commit: the "surface turns away" error now says the cause and the fix
+    (add a waypoint on the steep part) and has a test (a 40 mm step). Not done (parked): returning
+    the path with those poses refused, and an early warning for steep tilts.
+  - 2026-12-16, before the commit (decided by Daniel): refused poses keep their point on the path
+    and the axes of the local fit (on the 40 mm step they had moved up to 44 mm off the path; now
+    every pose is within 1.4 mm of the step). `find_edge_points` vectorised with numpy in chunks
+    of 2,000 points: identical result, test file 18 s instead of 64 s.
+  - Random paths, 1 mm noise (Sonnet's sample): ok poses within 0.83 mm and 2.2 degrees of the true
+    surface and normal on all four shapes; warning poses within 1.18 mm and 8.7 degrees (cylinder,
+    near the edge; the test allows 9). Noise-free plane exact within 1e-6.
+  - Holes, edge and corners as in the brief: 20 mm hole bridged, 50 mm refused; centre 3 / 10 /
+    20 mm inside the plane edge: refused / warning / ok; out and back keeps the orientation.
+  - Speed (2026-12-16, arched block, 4,696 points, 0.17 m path, 38 poses): with the first,
+    looped edge search one call took 0.53 s, 0.45 s of it the edge search. Vectorised (see below)
+    the edge search takes about 0.06 s; without it the call takes 0.08 s. C++ is not needed.
 - [ ] **P3-T4 Scan path generator node** (code). ROS wrapper: subscribes to the cloud and to
   clicked points, offers services to generate and clear, publishes `PoseArray`, `Path` and markers.
   Done when: clicking three points in RViz shows a path lying on the surface.
+  Note (2026-12-16, from P3-T3): `find_edge_points` was vectorised with numpy inside P3-T3
+  (decided by Daniel), so one call costs about 0.14 s instead of 0.53 s. If dragging still feels
+  slow, cache the edge points per cloud (they do not depend on the waypoints; small interface
+  change), which brings a drag to about 0.08 s. The service
+  `/scan/generate_path` returns the text of a `ValueError` from the library in its response
+  message, so the user sees why no path was made.
+  Agreed with Daniel 2026-12-15 (during P3-T3): every waypoint is an RViz interactive marker
+  (Python `interactive_markers`, installed): drag it, or right-click for Delete, Clear all and
+  Generate. The same actions also as services (`/scan/clear_waypoints`, new
+  `/scan/remove_last_waypoint`). Path poses and waypoints are coloured by the status from P3-T3.
+  Decided by Daniel 2026-12-16 (from P3-T3, a 40 mm step): **the node filters.** It never
+  publishes a path on `/scan/path_poses` that contains a refused pose, so the executor stays
+  unchanged and only sees poses it may execute (`PoseArray` has no status field; the executor
+  plans one Cartesian path through all poses). In RViz: refused poses red, warnings orange, ok
+  green, with their reason; using `ScanPath.segment_indices`, the waypoint markers of legs with
+  refused poses are coloured too, so Daniel sees which clicks to drag or delete. `/scan/generate_path`
+  returns in its response message why nothing was published: the refused poses and their
+  reasons, or the `ValueError` text from the library.
+  Decided by Daniel 2026-12-16: a click from RViz's Publish Point tool is added at the end of the
+  waypoint list. To put a waypoint between two others (for example on a steep part, see the
+  "surface turns away" error of P3-T3), each waypoint marker's right-click menu has "Insert
+  waypoint after this one": a new marker on the surface in the middle of that leg, which Daniel
+  then drags. No automatic insertion.
+  Rejected for now: carrying statuses to the executor (custom message or second topic; needs a
+  message package and C++ changes). Parked: splitting a path into runs of usable poses (retreat,
+  free-space move, approach the next run), only if real clouds need it; fits the multi-stage note
+  at P8-T2.
 - [ ] **P3-T5 End to end in simulation, hovering** (config). Click, generate, plan, execute, with
   the path offset 10 mm above the surface so no contact is needed yet.
   Done when: the simulated probe follows the surface at the offset; tracking error is recorded.
@@ -678,6 +734,12 @@ Outline. The simulation part (T1 to T4) needs no lab and may start earlier if Ph
   `MoveGroupInterface` plus our own `ExecuteTrajectory` action client (planned for P8 anyway).
   The Pilz planner, named here as a third option, was dropped on 2026-12-11 (P2-T5.5).
 - [ ] **P8-T3 Tuning in simulation** (code/config): stiffness and offset against resulting force; force plot.
+  Note (2026-12-16, from P3-T3): the path is planned on the surface as the camera saw it before
+  contact; how deep the probe sinks into soft material is the controller's job (force is roughly
+  stiffness times depth), not the path's. Pressing also squashes the tissue under the probe, so a
+  reconstructed volume can come out flattened against the true phantom: keep the contact force
+  low and steady, record it, and report it next to the volume errors (P9). The real phantom's
+  stiffness is not known yet.
 - [ ] **P8-T4 Safety layer** (code): force limit, speed limit, workspace bounds, watchdog, each proven by a deliberate fault in simulation.
 - [ ] **P8-T5 Real robot on a rigid dummy, then the phantom** (lab): low stiffness first; force checked against a scale.
   Note (2026-12-11, from P3-T1.1): before any real-robot scan, decide the scale of MoveIt's
@@ -689,6 +751,8 @@ Outline. The simulation part (T1 to T4) needs no lab and may start earlier if Ph
 - [ ] **P9-T1 Full real pipeline on the abdomen phantom** (lab). Checkpoint M-C.
 - [ ] **P9-T2 Experiment protocol and recording** (config): every run stores rosbag, Slicer scene, settings and git commit.
 - [ ] **P9-T3 Evaluation metrics** (code): see `ROADMAP.md`, "What the thesis measures".
+  Note (2026-12-16): report the contact force of each run next to its volume errors; pressing
+  squashes the tissue (see the note at P8-T3).
 - [ ] **P9-T4 Segmentation of real volumes** (code).
   - Possible subtask (added 2026-12-11 at Daniel's request): **try a newer Slicer**, only if
     segmentation in Slicer 5.6.2 is not good enough. Download a ready-made Slicer (5.10 or newer;
@@ -768,3 +832,8 @@ Never cut: R0, M-B, the safety layer P8-T4, the evaluation P9-T3.
   before P4-T6.
 - 2026-12-13: P3-T2 done; `surface_processing.py` turns the cloud into clean points with outward
   normals. Daniel chose Open3D for it, a new apt dependency.
+- 2026-12-15: P3-T3 started; the brief replaces `WORKFLOW.md` example 2 (across mode, contact
+  rule, per-pose status). P3-T4 gets interactive markers for editing waypoints. D5 got a proposed
+  note: click waypoints in the camera image (Phase 6).
+- 2026-12-15: P3-T3 done; `path_generation.py` turns waypoints into `probe_tip` poses with a status
+  each. New apt dependency `python3-scipy` (already installed).

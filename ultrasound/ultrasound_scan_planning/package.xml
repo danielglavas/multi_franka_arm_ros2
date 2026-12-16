@@ -1,6 +1,6 @@
 <?xml version="1.0"?>
 <?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
-<!-- Package manifest of ultrasound_scan_planning: surface processing and path generation (so far the probe pose publisher, the synthetic surface publisher and the surface processing library). -->
+<!-- Package manifest of ultrasound_scan_planning: surface processing and path generation (so far the probe pose publisher, the synthetic surface publisher, the surface processing library and the path generation library). -->
 <package format="3">
   <name>ultrasound_scan_planning</name>
   <version>0.0.0</version>
@@ -19,6 +19,8 @@
   <exec_depend>std_msgs</exec_depend>
   <!-- Surface processing library (surface_processing.py): Open3D for cropping, normals and thinning. -->
   <exec_depend>python3-open3d</exec_depend>
+  <!-- Path generation library (path_generation.py): scipy for the KD-tree (cKDTree) and the convex hull (ConvexHull). Installed: scipy 1.8.0 from apt; rosdep resolves the key python3-scipy. -->
+  <exec_depend>python3-scipy</exec_depend>
 
   <test_depend>ament_copyright</test_depend>
   <test_depend>ament_flake8</test_depend>

@@ -69,6 +69,7 @@ All under `ultrasound/` in the repo.
 | `/scan/probe_pose` | `geometry_msgs/PoseStamped` | `probe_pose_publisher` | for logging and learning; Slicer uses tf directly |
 | `/scan/generate_path` | `std_srvs/Trigger` | generator (service) | build the path from current waypoints |
 | `/scan/clear_waypoints` | `std_srvs/Trigger` | generator (service) | |
+| `/scan/remove_last_waypoint` | `std_srvs/Trigger` | generator (service) | undo the last click; the RViz waypoint markers offer the same and more (P3-T4) |
 | `/scan/plan` | `std_srvs/Trigger` | executor (service) | plan only, show in RViz |
 | `/scan/execute` | `std_srvs/Trigger` | executor (service) | execute the last successful plan |
 | `/scan/abort` | `std_srvs/Trigger` | executor (service) | stop motion |
@@ -372,6 +373,20 @@ PhantomToBase              pose of the ground-truth phantom volume (synthetic ex
     been seen from that one position.
   - Do not use Open3D's `remove_radius_outlier` or `remove_statistical_outlier` in a node: in
     0.14.1 they always print a progress bar.
+- **Path generation (P3-T3):** `path_generation.py` in `ultrasound_scan_planning`, a library
+  without ROS (numpy and scipy). `generate_scan_poses(surface_points, surface_normals, waypoints,
+  settings)` takes the output of `process_surface_cloud` and the clicked waypoints (metres,
+  `panda_link0`) and returns a `ScanPath`: approach pose, scan poses, retreat pose, each with a
+  rotation (columns = `probe_tip` x, y, z in `panda_link0`) and a status `ok`, `warning` or
+  `refused` with a reason. Details and measurements: `docs/project/briefs/P3-T3.md`.
+  - Across mode only: `probe_tip` y along the line of travel, x (transducer array) across it, so a
+    sweep fills a volume. The sign is kept continuous and chosen so that +y (the camera side)
+    points away from the base.
+  - Status by a contact rule: the flat face (`probe_face_size_m`, stand-in 76 x 30 mm until the
+    face is measured) is put down on the surface; refused if it tips over or a gap under the
+    centre is too long; warning if it bridges a gap or lies within 12 mm of the edge of the seen
+    surface. The library never moves waypoints and never raises for such a pose.
+  - The status is worked out at contact depth also when `surface_offset_m` lifts the path.
 - Launch files take the mode as an argument where possible, so the same nodes run on both.
 - Free-space motion uses MoveIt2 with a joint trajectory controller. Contact scanning uses an
   impedance controller (D7). Switching between them is a controller switch, done by the executor.

@@ -86,6 +86,21 @@ The statement above that SlicerROS2 has no point cloud type no longer holds: v1.
 points to millimetres and place them in the right frame itself (`ARCHITECTURE.md` section 7).
 Tested only with a 200-point demo cloud, not with a camera-sized one.
 
+### D5 note 2026-12-15 (still proposed: a third option for Phase 6)
+
+From the P3-T3 discussion. RViz clicks stay for Phase 3; P3-T4 adds draggable waypoint markers.
+For the real camera (Phase 6) a third option: click in the 2D colour image. Pixel (u, v) with the
+aligned depth d gives `X = (u - cx) d / fx`, `Y = (v - cy) d / fy`, `Z = d` in the optical frame;
+tf to `panda_link0` with the camera pose at the time of the image; then onto the processed surface.
+The generated path can be drawn back onto the image. Pixels without depth: nearest valid depth, or
+refuse.
+- `rqt_image_view` 1.2.0 on this PC contains mouse-publishing functions (seen in the library, not
+  run), so a small node may be enough.
+- Later option: a textured mesh from the depth image, clicked in Slicer (SlicerIGT "Texture Model",
+  not verified).
+- Not checked: how well the D405's depth lines up with its colour image at close range, and how
+  many phantom pixels lack depth. One recording of the phantom in the lab answers both.
+
 ## D6 Ultrasound image path into Slicer (open)
 
 Needs `LAB_CHECKLIST.md` section D. Options, to be judged once the machine is known:
